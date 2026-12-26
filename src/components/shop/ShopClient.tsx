@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { SlidersHorizontal, X } from "lucide-react";
-import { CATEGORIES, PRODUCTS, type CategoryName } from "@/data/products";
+import { CATEGORIES, type CategoryName } from "@/data/products";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { AGES } from "@/lib/format";
 import { ProductGrid } from "./ProductGrid";
 import { cn } from "@/lib/cn";
@@ -13,6 +14,7 @@ export function ShopClient() {
   const router = useRouter();
   const params = useSearchParams();
   const [filterOpen, setFilterOpen] = useState(false);
+  const products = useCatalogStore((s) => s.products);
 
   const cat = (params.get("c") || "") as CategoryName | "";
   const age = params.get("a") ?? "";
@@ -31,7 +33,7 @@ export function ShopClient() {
 
   const filtered = useMemo(() => {
     const clean = q.trim().toLowerCase();
-    let list = PRODUCTS.filter((p) => {
+    let list = products.filter((p) => {
       if (cat && p.category !== cat) return false;
       if (age !== "") {
         const a = Number(age);
@@ -46,7 +48,7 @@ export function ShopClient() {
     if (sort === "low") list = [...list].sort((a, b) => a.price - b.price);
     if (sort === "high") list = [...list].sort((a, b) => b.price - a.price);
     return list;
-  }, [cat, age, sort, q]);
+  }, [products, cat, age, sort, q]);
 
   const activeFilterCount = (age !== "" ? 1 : 0) + (sort ? 1 : 0) + (q ? 1 : 0);
 

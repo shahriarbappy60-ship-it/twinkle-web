@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getValidCartEntries, useTwinkleStore } from "@/store/useTwinkleStore";
-import { DELIVERY_FEE, FREE_DELIVERY_MIN } from "@/lib/format";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { checkoutSchema } from "@/lib/validation";
 import { PaymentLogo, type PaymentMethod } from "@/components/ui/payment-badges";
 import { Price } from "@/components/ui/price";
@@ -30,10 +30,12 @@ export default function CheckoutPage() {
   const [phone, setPhone] = useState("");
   const [addr, setAddr] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
   const cart = useTwinkleStore((s) => s.cart);
   const giftNoteCart = useTwinkleStore((s) => s.giftNoteCart);
-  const placeOrder = useTwinkleStore((s) => s.placeOrder);
+  const recordOrder = useTwinkleStore((s) => s.recordOrder);
+  const settings = useCatalogStore((s) => s.settings);
 
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
@@ -54,10 +56,15 @@ export default function CheckoutPage() {
   }
 
   const sub = items.reduce((s, it) => s + it.product.price * it.qty, 0);
-  const delivery = sub >= FREE_DELIVERY_MIN ? 0 : DELIVERY_FEE[area];
+  const delivery =
+    sub >= settings.free_delivery_min
+      ? 0
+      : area === "in"
+        ? settings.delivery_fee_in
+        : settings.delivery_fee_out;
   const total = sub + delivery;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = checkoutSchema.safeParse({ name, phone, addr, area, pay });
     if (!parsed.success) {
@@ -70,21 +77,36 @@ export default function CheckoutPage() {
       return;
     }
     setErrors({});
-    const order = placeOrder({
-      ...parsed.data,
-      sub,
-      delivery,
-      total,
-      giftNote: giftNoteCart,
-      items: items.map((it) => ({
-        id: it.product.id,
-        name: it.product.name,
-        size: it.size,
-        qty: it.qty,
-        price: it.product.price,
-      })),
-    });
-    router.push(`/order/${order.no}`);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...parsed.data,
+          giftNote: giftNoteCart,
+          items: items.map((it) => ({
+            productId: it.product.id,
+            size: it.size,
+            qty: it.qty,
+          })),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        order?: import("@/store/useTwinkleStore").OrderRecord;
+        error?: string;
+      };
+      if (!res.ok || !data.order) {
+        setErrors({ form: data.error || "Could not place order. Please try again." });
+        return;
+      }
+      recordOrder(data.order);
+      router.push(`/order/${data.order.no}`);
+    } catch {
+      setErrors({ form: "Network error. Please check your connection and try again." });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -92,7 +114,7 @@ export default function CheckoutPage() {
       <h1 className="font-display font-semibold text-3xl md:text-4xl mb-2">
         Checkout
       </h1>
-      <p className="text-sm text-mute mb-8">Demo mode · No charge is made.</p>
+      <p className="text-sm text-mute mb-8">Cash on delivery available nationwide.</p>
 
       <div className="grid lg:grid-cols-[1.25fr_0.9fr] gap-8 items-start">
         <form
@@ -159,8 +181,12 @@ export default function CheckoutPage() {
               onChange={(e) => setArea(e.target.value as "in" | "out")}
               className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
             >
-              <option value="in">Inside Dhaka ({sub >= FREE_DELIVERY_MIN ? "Free" : "৳60"})</option>
-              <option value="out">Outside Dhaka ({sub >= FREE_DELIVERY_MIN ? "Free" : "৳120"})</option>
+              <option value="in">
+                Inside Dhaka ({sub >= settings.free_delivery_min ? "Free" : `৳${settings.delivery_fee_in}`})
+              </option>
+              <option value="out">
+                Outside Dhaka ({sub >= settings.free_delivery_min ? "Free" : `৳${settings.delivery_fee_out}`})
+              </option>
             </select>
           </div>
 
@@ -227,11 +253,16 @@ export default function CheckoutPage() {
             .
           </p>
 
+          {errors.form && (
+            <p className="text-xs font-semibold text-err">{errors.form}</p>
+          )}
+
           <button
             type="submit"
-            className="w-full h-12 mt-2 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer"
+            disabled={submitting}
+            className="w-full h-12 mt-2 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-60"
           >
-            Place demo order &middot; <Price amount={total} />
+            {submitting ? "Placing order..." : <>Place order &middot; <Price amount={total} /></>}
           </button>
         </form>
 

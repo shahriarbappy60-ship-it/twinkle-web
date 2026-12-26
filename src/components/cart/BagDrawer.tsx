@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { getValidCartEntries, useTwinkleStore } from "@/store/useTwinkleStore";
-import { FREE_DELIVERY_MIN } from "@/lib/format";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { Price } from "@/components/ui/price";
 
 export function BagDrawer() {
@@ -17,6 +17,7 @@ export function BagDrawer() {
   const incrementKey = useTwinkleStore((s) => s.incrementKey);
   const decrementKey = useTwinkleStore((s) => s.decrementKey);
   const removeKey = useTwinkleStore((s) => s.removeKey);
+  const freeDeliveryMin = useCatalogStore((s) => s.settings.free_delivery_min);
 
   useEffect(() => setMounted(true), []);
 
@@ -37,8 +38,8 @@ export function BagDrawer() {
   const items = mounted ? getValidCartEntries(cart) : [];
   const count = items.reduce((s, it) => s + it.qty, 0);
   const sub = items.reduce((s, it) => s + it.product.price * it.qty, 0);
-  const remaining = Math.max(0, FREE_DELIVERY_MIN - sub);
-  const pct = Math.min(100, Math.round((sub / FREE_DELIVERY_MIN) * 100));
+  const remaining = Math.max(0, freeDeliveryMin - sub);
+  const pct = freeDeliveryMin > 0 ? Math.min(100, Math.round((sub / freeDeliveryMin) * 100)) : 100;
 
   return (
     <AnimatePresence>

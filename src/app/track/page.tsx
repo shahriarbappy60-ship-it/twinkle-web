@@ -6,14 +6,43 @@ import { trackSchema } from "@/lib/validation";
 import { FootprintMark } from "@/components/ui/brand-marks";
 import { Price } from "@/components/ui/price";
 
+type TrackedOrder = OrderRecord & {
+  status?: string;
+  events?: { status: string; note: string; at: string }[];
+};
+
+const STEPS = [
+  { key: "pending", label: "Placed" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "packed", label: "Packed" },
+  { key: "delivered", label: "Delivered" },
+];
+
+function stepIndexForStatus(status?: string): number {
+  switch (status) {
+    case "confirmed":
+      return 1;
+    case "packed":
+    case "shipped":
+      return 2;
+    case "delivered":
+      return 3;
+    case "cancelled":
+      return -1;
+    default:
+      return 0;
+  }
+}
+
 export default function TrackPage() {
-  const orders = useTwinkleStore((s) => s.orders);
+  const localOrders = useTwinkleStore((s) => s.orders);
   const [orderNo, setOrderNo] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
-  const [found, setFound] = useState<OrderRecord | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [found, setFound] = useState<TrackedOrder | null>(null);
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = trackSchema.safeParse({ orderNo, phone });
     if (!parsed.success) {
@@ -21,18 +50,63 @@ export default function TrackPage() {
       setFound(null);
       return;
     }
-    const match = orders.find(
-      (o) =>
-        o.no.toUpperCase() === parsed.data.orderNo && o.phone === parsed.data.phone
-    );
-    if (!match) {
-      setError("No order matches those details");
-      setFound(null);
-      return;
-    }
+
     setError("");
-    setFound(match);
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        no: parsed.data.orderNo,
+        phone: parsed.data.phone,
+      });
+      const res = await fetch(`/api/orders/track?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { order?: TrackedOrder };
+        if (data.order) {
+          setFound(data.order);
+          return;
+        }
+      }
+      if (res.status === 404) {
+        const fallback = localOrders.find(
+          (o) =>
+            o.no.toUpperCase() === parsed.data.orderNo && o.phone === parsed.data.phone
+        );
+        if (fallback) {
+          setFound({ ...fallback, status: "pending" });
+          return;
+        }
+        setError("No order matches those details");
+        setFound(null);
+        return;
+      }
+      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(errData.error || "Could not look up order");
+      setFound(null);
+    } catch {
+      const fallback = localOrders.find(
+        (o) =>
+          o.no.toUpperCase() === parsed.data.orderNo && o.phone === parsed.data.phone
+      );
+      if (fallback) {
+        setFound({ ...fallback, status: "pending" });
+      } else {
+        setError("Could not reach server. Please try again.");
+        setFound(null);
+      }
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const activeIdx = stepIndexForStatus(found?.status);
+  const badgeText =
+    found?.status === "shipped"
+      ? "Shipped"
+      : found?.status === "cancelled"
+        ? "Cancelled"
+        : STEPS[Math.max(0, activeIdx)]?.label ?? "Placed";
 
   return (
     <div className="max-w-[560px] mx-auto px-4 md:px-6 pt-8 pb-16">
@@ -65,9 +139,10 @@ export default function TrackPage() {
         {error && <p className="text-xs font-semibold text-err">{error}</p>}
         <button
           type="submit"
-          className="w-full h-12 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer"
+          disabled={loading}
+          className="w-full h-12 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-60"
         >
-          Track
+          {loading ? "Checking..." : "Track"}
         </button>
       </form>
 
@@ -80,29 +155,58 @@ export default function TrackPage() {
               </p>
               <p className="text-xs text-mute">{found.date}</p>
             </div>
-            <span className="px-3 py-1 rounded-full bg-brand-soft text-brand-cta text-xs font-bold">
-              Placed
+            <span
+              className={
+                found.status === "cancelled"
+                  ? "px-3 py-1 rounded-full bg-err/10 text-err text-xs font-bold"
+                  : found.status === "delivered"
+                    ? "px-3 py-1 rounded-full bg-ok/10 text-ok text-xs font-bold"
+                    : "px-3 py-1 rounded-full bg-brand-soft text-brand-cta text-xs font-bold"
+              }
+            >
+              {badgeText}
             </span>
           </div>
 
-          <div className="mt-6 grid grid-cols-4 gap-2 text-center">
-            {["Placed", "Confirmed", "Packed", "Delivered"].map((step, i) => (
-              <div key={step} className="flex flex-col items-center gap-2">
-                <span
-                  className={
-                    i === 0
-                      ? "w-8 h-8 rounded-full bg-brand-cta text-brand-cta-ink grid place-items-center"
-                      : "w-8 h-8 rounded-full bg-soft text-mute grid place-items-center text-xs font-bold"
-                  }
-                >
-                  {i === 0 ? <FootprintMark className="w-4 h-4" /> : i + 1}
-                </span>
-                <span className={i === 0 ? "text-[11px] font-bold" : "text-[11px] text-mute"}>
-                  {step}
-                </span>
-              </div>
-            ))}
-          </div>
+          {found.status !== "cancelled" && (
+            <div className="mt-6 grid grid-cols-4 gap-2 text-center">
+              {STEPS.map((step, i) => {
+                const done = i <= activeIdx;
+                return (
+                  <div key={step.key} className="flex flex-col items-center gap-2">
+                    <span
+                      className={
+                        done
+                          ? "w-8 h-8 rounded-full bg-brand-cta text-brand-cta-ink grid place-items-center"
+                          : "w-8 h-8 rounded-full bg-soft text-mute grid place-items-center text-xs font-bold"
+                      }
+                    >
+                      {done ? <FootprintMark className="w-4 h-4" /> : i + 1}
+                    </span>
+                    <span className={done ? "text-[11px] font-bold" : "text-[11px] text-mute"}>
+                      {step.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {found.events && found.events.length > 0 && (
+            <ul className="mt-5 pt-4 border-t border-line space-y-1.5 text-xs text-mute">
+              {found.events.map((ev, i) => (
+                <li key={i} className="flex justify-between gap-2">
+                  <span>{ev.note || ev.status}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {new Date(ev.at).toLocaleDateString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="mt-6 pt-4 border-t border-line flex justify-between text-sm">
             <span className="text-mute">{found.pay}</span>

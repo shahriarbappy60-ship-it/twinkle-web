@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { getProductById, type RibbonId } from "@/data/products";
+import { getLiveProductById } from "./useCatalogStore";
 
 export interface CartEntry {
   key: string;
@@ -82,6 +83,7 @@ interface TwinkleState {
   resetCareSteps: (slug: string) => void;
 
   placeOrder: (order: Omit<OrderRecord, "no" | "date">) => OrderRecord;
+  recordOrder: (order: OrderRecord) => void;
 }
 
 export function makeCartKey(id: number, size?: string): string {
@@ -124,13 +126,21 @@ export const useTwinkleStore = create<TwinkleState>()(
       },
 
       addToCart: (id, size, openDrawer = false) => {
-        const p = getProductById(id);
+        const p = getLiveProductById(id);
         if (!p) return;
+        if (typeof p.stock === "number" && p.stock <= 0) {
+          get().showToast({ message: `${p.name} is out of stock` });
+          return;
+        }
         const chosenSize = size || p.sizes[0] || "";
         const key = makeCartKey(id, chosenSize);
         const cur = get().cart[key] || 0;
         if (cur >= 10) {
           get().showToast({ message: "Maximum 10 per item" });
+          return;
+        }
+        if (typeof p.stock === "number" && cur >= p.stock) {
+          get().showToast({ message: `Only ${p.stock} left in stock` });
           return;
         }
         set((s) => ({
@@ -288,6 +298,14 @@ export const useTwinkleStore = create<TwinkleState>()(
         }));
         return record;
       },
+
+      recordOrder: (record) => {
+        set((s) => ({
+          orders: [record, ...s.orders.filter((o) => o.no !== record.no)],
+          cart: {},
+          giftNoteCart: "",
+        }));
+      },
     }),
     {
       name: "twinkle_next_v1",
@@ -371,9 +389,9 @@ export function getValidCartEntries(cart: Record<string, number>) {
   return Object.entries(cart)
     .map(([key, qty]) => {
       const { id, size } = parseCartKey(key);
-      return { key, qty, size, product: getProductById(id) };
+      return { key, qty, size, product: getLiveProductById(id) };
     })
-    .filter((it): it is { key: string; qty: number; size: string; product: NonNullable<ReturnType<typeof getProductById>> } =>
+    .filter((it): it is { key: string; qty: number; size: string; product: NonNullable<ReturnType<typeof getLiveProductById>> } =>
       Boolean(it.product) && it.qty > 0
     );
 }

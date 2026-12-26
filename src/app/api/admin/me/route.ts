@@ -1,0 +1,16 @@
+import { getAuthSecrets, isAdminAuthenticated } from "@/lib/auth";
+
+export async function GET() {
+  const { adminPassword } = await getAuthSecrets();
+  if (!adminPassword) {
+    return Response.json(
+      { authenticated: false, configured: false },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const authenticated = await isAdminAuthenticated();
+  return Response.json(
+    { authenticated, configured: true },
+    { status: authenticated ? 200 : 401, headers: { "Cache-Control": "no-store" } }
+  );
+}

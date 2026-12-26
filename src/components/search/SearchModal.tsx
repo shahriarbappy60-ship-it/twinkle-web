@@ -5,14 +5,18 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Search, X } from "lucide-react";
 import { PRODUCTS } from "@/data/products";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { CARE_TOPICS } from "@/data/care";
 import { CareIcon } from "@/components/care/CareIcon";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { Price } from "@/components/ui/price";
 
+const BUNDLED_SLUGS = new Set(PRODUCTS.map((p) => p.slug));
+
 export function SearchModal() {
   const open = useTwinkleStore((s) => s.searchOpen);
   const setOpen = useTwinkleStore((s) => s.setSearchOpen);
+  const products = useCatalogStore((s) => s.products);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -39,12 +43,12 @@ export function SearchModal() {
 
   const clean = query.trim().toLowerCase();
   const matches = clean
-    ? PRODUCTS.filter((p) =>
+    ? products.filter((p) =>
         `${p.name} ${p.category} ${p.material} ${p.description}`
           .toLowerCase()
           .includes(clean)
       ).slice(0, 8)
-    : PRODUCTS.filter((p) => p.featured).slice(0, 4);
+    : products.filter((p) => p.featured).slice(0, 4);
 
   const careMatches = clean
     ? CARE_TOPICS.filter((t) =>
@@ -131,7 +135,11 @@ export function SearchModal() {
                 matches.map((p) => (
                   <Link
                     key={p.id}
-                    href={`/product/${p.slug}`}
+                    href={
+                      BUNDLED_SLUGS.has(p.slug)
+                        ? `/product/${p.slug}`
+                        : `/product/view?slug=${encodeURIComponent(p.slug)}`
+                    }
                     onClick={() => setOpen(false)}
                     className="flex items-center gap-3 p-2 rounded-2xl hover:bg-soft transition-colors"
                   >
