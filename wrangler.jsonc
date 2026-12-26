@@ -21,5 +21,24 @@
     "traces": {
       "enabled": true
     }
+  },
+  "env": {
+    "staging": {
+      "name": "twinkle-web-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "twinkle-db-staging",
+          // Run `npx wrangler d1 create twinkle-db-staging` and add the returned `database_id` UUID here
+          "migrations_dir": "migrations"
+        }
+      ],
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true
+        }
+      }
+    }
   }
 }

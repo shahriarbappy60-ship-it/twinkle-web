@@ -97,7 +97,7 @@ export const CARE_TOPICS: CareTopic[] = [
       "Sleeping on soft sofas, cushions, or tilted rockers",
     ],
     callDoctor: "Reach out promptly for noisy/labored breathing, fever in a baby under 3 months, or unusual drowsiness.",
-    productIds: [22, 12, 13, 27],
+    productIds: [22, 12, 13],
     starterIds: [22, 13],
   },
   {
