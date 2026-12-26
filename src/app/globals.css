@@ -1,0 +1,146 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Twinkle — Where Love Begins
+   Exact Logo-Derived Tokens:
+   Periwinkle #677DB9 · Twilight Indigo #485B95 · Cloud White #FFFFFF
+   ========================================================================== */
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-soft: var(--surface-soft);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-cta: var(--brand-cta);
+  --color-brand-cta-hover: var(--brand-cta-hover);
+  --color-brand-cta-ink: var(--brand-cta-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-blush-soft: var(--blush-soft);
+  --color-blush-ink: var(--blush-ink);
+  --color-err: var(--err);
+  --color-ok: var(--ok);
+  --font-display: var(--font-fredoka), "Fredoka", system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", var(--font-bengali), "Noto Sans Bengali", system-ui, sans-serif;
+  --font-bn: var(--font-bengali), "Noto Sans Bengali", sans-serif;
+  --font-note: var(--font-caveat), "Caveat", cursive;
+}
+
+:root {
+  --bg: #fafbfd;
+  --bg-glass: rgba(250, 251, 253, 0.84);
+  --surface: #ffffff;
+  --surface-soft: #f1f4fa;
+  --ink: #1b2238;
+  --ink-soft: #36415e;
+  --mute: #58627e;
+  --line: rgba(27, 34, 56, 0.08);
+  --line-strong: rgba(27, 34, 56, 0.15);
+
+  --brand: #677db9;
+  --brand-cta: #485b95;
+  --brand-cta-hover: #3b4e87;
+  --brand-cta-ink: #ffffff;
+  --brand-soft: #e8edf8;
+
+  --blush-soft: #f8eaee;
+  --blush-ink: #a33e59;
+
+  --err: #c53030;
+  --err-bg: #fdecec;
+  --ok: #266d50;
+  --ok-bg: #e7f4ee;
+  --focus: #485b95;
+
+  --shadow-xs: 0 1px 2px rgba(27, 34, 56, 0.04);
+  --shadow-sm: 0 1px 2px rgba(27, 34, 56, 0.04), 0 8px 24px rgba(72, 91, 149, 0.06);
+  --shadow-md: 0 4px 14px rgba(27, 34, 56, 0.06), 0 18px 42px rgba(72, 91, 149, 0.11);
+  --shadow-lg: 0 14px 36px rgba(27, 34, 56, 0.14), 0 32px 68px rgba(27, 34, 56, 0.16);
+}
+
+.dark {
+  --bg: #0e1220;
+  --bg-glass: rgba(14, 18, 32, 0.84);
+  --surface: #151b2e;
+  --surface-soft: #1c243d;
+  --ink: #f4f6fc;
+  --ink-soft: #cfd6ea;
+  --mute: #9aa5c2;
+  --line: rgba(244, 246, 252, 0.09);
+  --line-strong: rgba(244, 246, 252, 0.18);
+
+  --brand: #8fa4dc;
+  --brand-cta: #9bb0e6;
+  --brand-cta-hover: #b2c3ef;
+  --brand-cta-ink: #0e1220;
+  --brand-soft: #1f2a47;
+
+  --blush-soft: #33222d;
+  --blush-ink: #f2a9bc;
+
+  --err: #ff8a80;
+  --err-bg: rgba(255, 138, 128, 0.14);
+  --ok: #74cfa6;
+  --ok-bg: rgba(116, 207, 166, 0.14);
+  --focus: #9bb0e6;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28), 0 12px 28px rgba(0, 0, 0, 0.30);
+  --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.36), 0 24px 48px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.50), 0 36px 76px rgba(0, 0, 0, 0.58);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (max-width: 767px) {
+  .edge-fade {
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  }
+}
+
+.dark .art-img {
+  filter: brightness(0.84) contrast(0.97) saturate(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  
+  <defs>
+    <radialGradient id="glow" cx="35%" cy="22%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#E7ECF6" stop-opacity="0.45"/>
+    </radialGradient>
+    <radialGradient id="softGlow" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#8FA4DC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#8FA4DC" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#1F2A47" flood-opacity="0.11"/>
+    </filter>
+    <filter id="shSm" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1F2A47" flood-opacity="0.09"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="#F2F4F9"/>
+  <rect width="400" height="400" fill="url(#glow)"/>
+  <ellipse cx="200" cy="324" rx="108" ry="12.8" fill="#1F2A47" opacity="0.08"/>
+  
+    <g transform="translate(200,204) rotate(-4)" filter="url(#sh)">
+      <rect x="-118" y="-92" width="236" height="184" rx="22" fill="#CEB69A"/>
+      <rect x="-106" y="-80" width="212" height="160" rx="15" fill="#FAFBFD"/>
+      <g transform="translate(-52,-32)">
+        <circle cx="-22" cy="-22" r="13" fill="#677DB9"/>
+        <circle cx="22" cy="-22" r="13" fill="#677DB9"/>
+        <rect x="-34" y="-22" width="68" height="58" rx="24" fill="#677DB9"/>
+        <circle cx="-10" cy="4" r="3" fill="#FFFFFF"/>
+        <circle cx="10" cy="4" r="3" fill="#FFFFFF"/>
+        <circle cx="0" cy="14" r="6" fill="#E8EDF8"/>
+      </g>
+      <g transform="translate(52,-28)">
+        <path d="M-36 10 C-36 -20 26 -24 38 6 L46 -6 V26 Q0 36 -36 18 Z" fill="#485B95"/>
+        <circle cx="-14" cy="6" r="2.8" fill="#FFFFFF"/>
+      </g>
+      <g transform="translate(-48,44)">
+        <ellipse cx="0" cy="2" rx="34" ry="22" fill="#CFD8EF"/>
+        <circle cx="16" cy="-6" r="2.8" fill="#485B95"/>
+        <path d="M32 0 L44 4 L32 10 Z" fill="#A88E72"/>
+      </g>
+      <g transform="translate(52,44)">
+        <ellipse cx="-10" cy="-22" rx="7" ry="18" fill="#ECC8CE"/>
+        <ellipse cx="10" cy="-22" rx="7" ry="18" fill="#ECC8CE"/>
+        <ellipse cx="0" cy="4" rx="28" ry="22" fill="#ECC8CE"/>
+        <circle cx="-8" cy="2" r="2.5" fill="#485B95"/>
+        <circle cx="8" cy="2" r="2.5" fill="#485B95"/>
+      </g>
+    </g>
+</svg>

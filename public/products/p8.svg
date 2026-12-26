@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  
+  <defs>
+    <radialGradient id="glow" cx="35%" cy="22%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#E7ECF6" stop-opacity="0.45"/>
+    </radialGradient>
+    <radialGradient id="softGlow" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#8FA4DC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#8FA4DC" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#1F2A47" flood-opacity="0.11"/>
+    </filter>
+    <filter id="shSm" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1F2A47" flood-opacity="0.09"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="#EFF2F8"/>
+  <rect width="400" height="400" fill="url(#glow)"/>
+  <ellipse cx="200" cy="324" rx="108" ry="12.8" fill="#1F2A47" opacity="0.08"/>
+  
+    <g filter="url(#sh)">
+      <g transform="translate(178,220)">
+        <rect x="-54" y="-80" width="108" height="176" rx="34" fill="#FFFFFF"/>
+        <rect x="-24" y="-102" width="48" height="24" rx="8" fill="#677DB9"/>
+        <rect x="-7" y="-128" width="14" height="28" rx="4" fill="#CFD8EF"/>
+        <path d="M-12 -128 H38 Q48 -128 48 -118 V-114 H10 V-118 H-12 Z" fill="#485B95"/>
+        <rect x="-36" y="-22" width="72" height="56" rx="12" fill="#E8EDF8"/>
+        <path d="M0 -8 C10 6 10 18 0 18 C-10 18 -10 6 0 -8 Z" fill="#677DB9"/>
+        <rect x="-20" y="24" width="40" height="4" rx="2" fill="#485B95" opacity="0.35"/>
+      </g>
+      <ellipse cx="272" cy="276" rx="42" ry="30" fill="#E8E3DC" filter="url(#shSm)"/>
+      <circle cx="260" cy="268" r="3.5" fill="#FFFFFF" opacity="0.8"/>
+      <circle cx="280" cy="265" r="3" fill="#FFFFFF" opacity="0.8"/>
+      <circle cx="288" cy="280" r="4" fill="#FFFFFF" opacity="0.8"/>
+    </g>
+</svg>

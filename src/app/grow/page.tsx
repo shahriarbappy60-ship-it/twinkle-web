@@ -1,0 +1,124 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Lock } from "lucide-react";
+import { PRODUCTS } from "@/data/products";
+import { STAGE_NOTES } from "@/data/content";
+import { AGES } from "@/lib/format";
+import { getAgeStage } from "@/lib/age";
+import { useTwinkleStore } from "@/store/useTwinkleStore";
+import { ProductGrid } from "@/components/shop/ProductGrid";
+import { FootprintMark } from "@/components/ui/brand-marks";
+import { cn } from "@/lib/cn";
+
+export default function GrowPage() {
+  const [mounted, setMounted] = useState(false);
+  const dob = useTwinkleStore((s) => s.dob);
+  const setDob = useTwinkleStore((s) => s.setDob);
+
+  useEffect(() => setMounted(true), []);
+  const stage = mounted && dob ? getAgeStage(dob) : null;
+  const activeIdx =
+    typeof stage === "number" ? (stage < 0 ? 0 : stage <= 5 ? stage : null) : null;
+
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 md:px-6 pt-8 pb-12">
+      <div className="max-w-[700px] mx-auto">
+        <h1 className="font-display font-semibold text-3xl md:text-4xl">
+          Grow With Me
+        </h1>
+        <p className="text-sm text-mute mt-1.5 mb-6">
+          Add a birth date or due date to match essentials.
+        </p>
+
+        <div className="rounded-3xl bg-surface border border-line p-6 shadow-[var(--shadow-xs)]">
+          <input
+            type="date"
+            value={mounted ? dob : ""}
+            min="2019-01-01"
+            max="2030-12-31"
+            onChange={(e) => setDob(e.target.value)}
+            aria-label="Birth date or due date"
+            className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+          />
+          <div className="mt-3 flex items-center justify-between gap-2 text-xs text-mute">
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" /> Saved on this device only
+            </span>
+            {mounted && dob && (
+              <button
+                type="button"
+                onClick={() => setDob("")}
+                className="font-semibold text-ink underline cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {activeIdx !== null && (
+            <>
+              <div className="mt-7 grid grid-cols-6 gap-1.5">
+                {AGES.map((lbl, i) => (
+                  <div
+                    key={lbl}
+                    className={cn(
+                      "flex flex-col items-center gap-2 text-center",
+                      i === activeIdx ? "text-ink font-bold" : "text-mute"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "w-8 h-8 rounded-full grid place-items-center transition-all",
+                        i === activeIdx
+                          ? "bg-brand-cta text-brand-cta-ink scale-110"
+                          : i < activeIdx
+                          ? "bg-brand-soft text-brand-cta"
+                          : "bg-soft"
+                      )}
+                    >
+                      {i === activeIdx ? (
+                        <FootprintMark className="w-4 h-4" />
+                      ) : (
+                        <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                      )}
+                    </span>
+                    <span className="text-[10.5px] leading-tight">{lbl}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-5 px-4 py-3 rounded-2xl bg-brand-soft text-sm text-ink">
+                <strong className="mr-1">
+                  {stage === -1 ? "Preparing for newborn:" : `${AGES[activeIdx]}:`}
+                </strong>
+                {STAGE_NOTES[activeIdx]}
+              </p>
+            </>
+          )}
+
+          {stage === "invalid" && (
+            <p className="mt-3 text-sm font-semibold text-err">Enter a valid date.</p>
+          )}
+          {stage === 6 && (
+            <p className="mt-4 px-4 py-3 rounded-2xl bg-soft text-sm text-mute">
+              Twinkle currently covers ages newborn to five years.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {activeIdx !== null && (
+        <section className="mt-14">
+          <h2 className="font-display font-semibold text-2xl mb-6">
+            For {AGES[activeIdx]}
+          </h2>
+          <ProductGrid
+            products={PRODUCTS.filter(
+              (p) => p.minAge <= activeIdx && p.maxAge >= activeIdx
+            )}
+          />
+        </section>
+      )}
+    </div>
+  );
+}

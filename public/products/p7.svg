@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  
+  <defs>
+    <radialGradient id="glow" cx="35%" cy="22%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#E7ECF6" stop-opacity="0.45"/>
+    </radialGradient>
+    <radialGradient id="softGlow" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#8FA4DC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#8FA4DC" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#1F2A47" flood-opacity="0.11"/>
+    </filter>
+    <filter id="shSm" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1F2A47" flood-opacity="0.09"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="#EEF2F9"/>
+  <rect width="400" height="400" fill="url(#glow)"/>
+  <ellipse cx="200" cy="324" rx="108" ry="12.8" fill="#1F2A47" opacity="0.08"/>
+  
+    <g transform="translate(200,206)" filter="url(#sh)">
+      <circle cx="-54" cy="-90" r="22" fill="#CFD8EF"/>
+      <circle cx="-54" cy="-90" r="11" fill="#FFFFFF" opacity="0.7"/>
+      <circle cx="54" cy="-90" r="22" fill="#CFD8EF"/>
+      <circle cx="54" cy="-90" r="11" fill="#FFFFFF" opacity="0.7"/>
+      <path d="M-78 -72 Q0 -106 78 -72 L106 78 Q0 100 -106 78 Z" fill="#CFD8EF"/>
+      <path d="M-72 -68 L0 -6 L72 -68 Q0 -98 -72 -68 Z" fill="#E8EDF8"/>
+      <path d="M-92 52 Q0 68 92 52" stroke="#677DB9" stroke-width="3" fill="none" opacity="0.3"/>
+    </g>
+</svg>

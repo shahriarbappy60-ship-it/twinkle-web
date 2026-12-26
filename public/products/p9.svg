@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  
+  <defs>
+    <radialGradient id="glow" cx="35%" cy="22%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#E7ECF6" stop-opacity="0.45"/>
+    </radialGradient>
+    <radialGradient id="softGlow" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#8FA4DC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#8FA4DC" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#1F2A47" flood-opacity="0.11"/>
+    </filter>
+    <filter id="shSm" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1F2A47" flood-opacity="0.09"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="#EFF2F9"/>
+  <rect width="400" height="400" fill="url(#glow)"/>
+  <ellipse cx="200" cy="324" rx="108" ry="12.8" fill="#1F2A47" opacity="0.08"/>
+  
+    <g transform="translate(200,236)" filter="url(#sh)">
+      <ellipse cx="-26" cy="-118" rx="18" ry="54" fill="#FFFFFF" transform="rotate(-12 -26 -118)"/>
+      <ellipse cx="26" cy="-118" rx="18" ry="54" fill="#FFFFFF" transform="rotate(14 26 -118)"/>
+      <ellipse cx="-48" cy="18" rx="16" ry="34" fill="#E8EDF8" transform="rotate(24 -48 18)"/>
+      <ellipse cx="48" cy="18" rx="16" ry="34" fill="#E8EDF8" transform="rotate(-24 48 18)"/>
+      <ellipse cx="0" cy="28" rx="46" ry="56" fill="#FFFFFF"/>
+      <ellipse cx="-28" cy="74" rx="20" ry="15" fill="#E8EDF8"/>
+      <ellipse cx="28" cy="74" rx="20" ry="15" fill="#E8EDF8"/>
+      <circle cx="0" cy="-42" r="46" fill="#FFFFFF"/>
+      <ellipse cx="-14" cy="-46" rx="4" ry="5.5" fill="#485B95"/>
+      <ellipse cx="14" cy="-46" rx="4" ry="5.5" fill="#485B95"/>
+      <ellipse cx="-26" cy="-34" rx="8" ry="5" fill="#ECC8CE" opacity="0.85"/>
+      <ellipse cx="26" cy="-34" rx="8" ry="5" fill="#ECC8CE" opacity="0.85"/>
+      <path d="M-5 -32 Q0 -26 5 -32" stroke="#485B95" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M-28 -2 Q0 14 28 -2" stroke="#677DB9" stroke-width="10" stroke-linecap="round"/>
+    </g>
+</svg>

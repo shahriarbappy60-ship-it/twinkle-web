@@ -1,0 +1,166 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import { Search, X } from "lucide-react";
+import { PRODUCTS } from "@/data/products";
+import { CARE_TOPICS } from "@/data/care";
+import { CareIcon } from "@/components/care/CareIcon";
+import { useTwinkleStore } from "@/store/useTwinkleStore";
+import { Price } from "@/components/ui/price";
+
+export function SearchModal() {
+  const open = useTwinkleStore((s) => s.searchOpen);
+  const setOpen = useTwinkleStore((s) => s.setSearchOpen);
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Cmd/Ctrl + K shortcut
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen(!open);
+      } else if (e.key === "Escape" && open) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, setOpen]);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setTimeout(() => inputRef.current?.focus(), 40);
+    }
+  }, [open]);
+
+  const clean = query.trim().toLowerCase();
+  const matches = clean
+    ? PRODUCTS.filter((p) =>
+        `${p.name} ${p.category} ${p.material} ${p.description}`
+          .toLowerCase()
+          .includes(clean)
+      ).slice(0, 8)
+    : PRODUCTS.filter((p) => p.featured).slice(0, 4);
+
+  const careMatches = clean
+    ? CARE_TOPICS.filter((t) =>
+        `${t.title} ${t.subtitle} ${t.quickFacts.join(" ")} ${t.steps.map((s) => s.title + " " + s.detail).join(" ")}`
+          .toLowerCase()
+          .includes(clean)
+      ).slice(0, 3)
+    : [];
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-50 bg-[#0e1220]/45 backdrop-blur-[3px]"
+          />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search Twinkle"
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed top-16 md:top-24 left-1/2 -translate-x-1/2 z-50 w-[min(calc(100vw-32px),560px)] max-h-[72vh] rounded-3xl bg-surface border border-line-strong shadow-[var(--shadow-lg)] overflow-hidden flex flex-col"
+          >
+            <div className="flex items-center gap-3 px-4 h-14 border-b border-line">
+              <Search className="w-[18px] h-[18px] text-mute shrink-0" />
+              <input
+                ref={inputRef}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search Twinkle..."
+                className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-mute"
+              />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close search"
+                className="w-9 h-9 rounded-full hover:bg-soft grid place-items-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-2">
+              {careMatches.length > 0 && (
+                <div className="mb-2">
+                  <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-mute">
+                    Care guides
+                  </p>
+                  {careMatches.map((t) => (
+                    <Link
+                      key={t.slug}
+                      href={`/care/${t.slug}`}
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 p-2 rounded-2xl hover:bg-soft transition-colors"
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-brand-soft text-brand-cta grid place-items-center shrink-0">
+                        <CareIcon name={t.icon} className="w-4 h-4" />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold truncate">{t.title}</p>
+                        <p className="text-xs text-mute truncate">{t.subtitle}</p>
+                      </div>
+                      <span className="text-[11px] font-semibold text-mute shrink-0">
+                        {t.steps.length} steps
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {matches.length === 0 && careMatches.length === 0 ? (
+                <p className="text-sm text-mute text-center py-10">
+                  No results for “{query}”
+                </p>
+              ) : (
+                matches.map((p) => (
+                  <Link
+                    key={p.id}
+                    href={`/product/${p.slug}`}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-3 p-2 rounded-2xl hover:bg-soft transition-colors"
+                  >
+                    <img
+                      src={p.image}
+                      alt={p.name}
+                      className="w-12 h-12 rounded-xl object-cover bg-soft shrink-0 art-img"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold truncate">{p.name}</p>
+                      <p className="text-xs text-mute">{p.category}</p>
+                    </div>
+                    <Price amount={p.price} className="text-sm font-bold" />
+                  </Link>
+                ))
+              )}
+              {clean && matches.length > 0 && (
+                <Link
+                  href={`/shop?q=${encodeURIComponent(query.trim())}`}
+                  onClick={() => setOpen(false)}
+                  className="mt-1 mx-1 mb-1 h-10 rounded-xl bg-brand-soft text-brand-cta text-xs font-bold flex items-center justify-center"
+                >
+                  View all in Shop
+                </Link>
+              )}
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  
+  <defs>
+    <radialGradient id="glow" cx="35%" cy="22%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#E7ECF6" stop-opacity="0.45"/>
+    </radialGradient>
+    <radialGradient id="softGlow" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#8FA4DC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#8FA4DC" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#1F2A47" flood-opacity="0.11"/>
+    </filter>
+    <filter id="shSm" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1F2A47" flood-opacity="0.09"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="#F1F4FA"/>
+  <rect width="400" height="400" fill="url(#glow)"/>
+  <ellipse cx="200" cy="324" rx="108" ry="12.8" fill="#1F2A47" opacity="0.08"/>
+  
+    <g transform="translate(200,214)" filter="url(#sh)">
+      <path d="M-92 38 C-92 -72 -42 -112 0 -112 C42 -112 92 -72 92 38 Z" fill="#CFD8EF"/>
+      <path d="M-64 34 C-60 -52 -32 -98 0 -106 M-32 34 C-28 -55 -14 -102 0 -108 M0 34 V-110 M32 34 C28 -55 14 -102 0 -108 M64 34 C60 -52 32 -98 0 -106" stroke="#677DB9" stroke-width="2.5" fill="none" opacity="0.28"/>
+      <rect x="-98" y="24" width="196" height="46" rx="22" fill="#B9C7E8"/>
+      <path d="M-82 28 V66 M-64 28 V66 M-46 28 V66 M-28 28 V66 M-10 28 V66 M8 28 V66 M26 28 V66 M44 28 V66 M62 28 V66 M80 28 V66" stroke="#485B95" stroke-width="2.2" opacity="0.25" stroke-linecap="round"/>
+      <circle cx="0" cy="-118" r="18" fill="#FFFFFF"/>
+    </g>
+</svg>
