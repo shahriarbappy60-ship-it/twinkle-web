@@ -1,13 +1,66 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus, Link2, Loader2, X } from "lucide-react";
 import type { CategoryName } from "@/data/products";
 import { CATEGORY_VALUES, slugifyProduct } from "@/lib/cms-validation";
 import type { ProductDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
 
 const AGE_LABELS = ["0–3 m", "3–6 m", "6–12 m", "1–2 y", "2–3 y", "3–5 y"];
+
+async function compressImage(file: File): Promise<File> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please select an image file");
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not read this image"));
+      el.src = objectUrl;
+    });
+
+    const MAX_DIM = 900;
+    const scale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Image compression unavailable");
+
+    // Soft white backdrop for transparent PNGs converted to JPEG
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const toBlob = (type: string, quality: number) =>
+      new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+
+    let blob = await toBlob("image/webp", 0.82);
+    let mime = "image/webp";
+    let ext = "webp";
+    if (!blob || blob.size === 0 || blob.type !== "image/webp") {
+      blob = await toBlob("image/jpeg", 0.84);
+      mime = "image/jpeg";
+      ext = "jpg";
+    }
+    if (!blob) throw new Error("Could not compress image");
+
+    if (blob.size > 1_500_000) {
+      const smaller = await toBlob(mime, 0.65);
+      if (smaller) blob = smaller;
+    }
+
+    return new File([blob], `product.${ext}`, { type: mime });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 export function ProductFormDrawer({
   open,
@@ -21,6 +74,8 @@ export function ProductFormDrawer({
   onSaved: (saved: ProductDTO) => void;
 }) {
   const isEdit = Boolean(product);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -34,6 +89,10 @@ export function ProductFormDrawer({
   const [sizesText, setSizesText] = useState("");
   const [description, setDescription] = useState("");
   const [image, setImage] = useState("/products/p1.jpg");
+  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadNote, setUploadNote] = useState("");
+  const [dragging, setDragging] = useState(false);
   const [featured, setFeatured] = useState(false);
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -42,6 +101,9 @@ export function ProductFormDrawer({
   useEffect(() => {
     if (!open) return;
     setError("");
+    setUploadNote("");
+    setShowUrlInput(false);
+    setDragging(false);
     if (product) {
       setName(product.name);
       setSlug(product.slug);
@@ -79,8 +141,45 @@ export function ProductFormDrawer({
 
   if (!open) return null;
 
+  const handleFileSelected = async (file: File | null | undefined) => {
+    if (!file) return;
+    setError("");
+    setUploadNote("");
+    setUploading(true);
+    try {
+      const optimized = await compressImage(file);
+      const formData = new FormData();
+      formData.append("file", optimized);
+
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        sizeBytes?: number;
+        mimeType?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.url) {
+        setError(data.error || "Could not upload image");
+        return;
+      }
+      setImage(data.url);
+      const kb = Math.max(1, Math.round((data.sizeBytes ?? optimized.size) / 1024));
+      const fmt = data.mimeType === "image/webp" ? "WebP" : "JPG";
+      setUploadNote(`Uploaded · ${kb} KB ${fmt}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not process image");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return;
     setError("");
     setSaving(true);
     try {
@@ -165,28 +264,99 @@ export function ProductFormDrawer({
             </div>
           )}
 
-          <div className="flex gap-4 items-center rounded-2xl bg-surface border border-line p-3">
-            <img
-              src={image || "/products/p1.jpg"}
-              alt="Preview"
-              className="w-16 h-16 rounded-xl object-cover bg-soft shrink-0"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = "/products/p1.jpg";
+          {/* Direct Image Uploader */}
+          <div className="space-y-2">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
               }}
-            />
-            <div className="flex-1 min-w-0">
-              <label htmlFor="pf-image" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
-                Image URL or path
-              </label>
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                void handleFileSelected(e.dataTransfer.files?.[0]);
+              }}
+              className={cn(
+                "flex gap-4 items-center rounded-2xl border-2 border-dashed p-3 transition-colors",
+                dragging
+                  ? "border-brand-cta bg-brand-soft/40"
+                  : "border-line-strong bg-surface"
+              )}
+            >
+              <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-soft border border-line shrink-0">
+                <img
+                  src={image || "/products/p1.jpg"}
+                  alt="Preview"
+                  className={cn(
+                    "w-full h-full object-cover",
+                    uploading && "opacity-40"
+                  )}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = "/products/p1.jpg";
+                  }}
+                />
+                {uploading && (
+                  <span className="absolute inset-0 grid place-items-center text-brand-cta">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  </span>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-mute">
+                  Product photo
+                </p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleFileSelected(e.target.files?.[0])}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-9 px-3.5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-cta-hover transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    {uploading ? "Uploading..." : "Choose image"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowUrlInput((v) => !v)}
+                    className="h-9 px-3 rounded-full bg-soft text-xs font-semibold text-mute hover:text-ink inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    URL
+                  </button>
+                </div>
+                <p className="text-[11px] text-mute leading-tight">
+                  {uploadNote ? (
+                    <span className="text-ok font-semibold">{uploadNote}</span>
+                  ) : (
+                    "Auto-optimized to fast WebP · JPG / PNG / WebP"
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {showUrlInput && (
               <input
                 id="pf-image"
                 value={image}
-                onChange={(e) => setImage(e.target.value)}
+                onChange={(e) => {
+                  setImage(e.target.value);
+                  setUploadNote("");
+                }}
                 required
                 placeholder="/products/p1.jpg or https://..."
-                className="w-full h-10 px-3 rounded-xl bg-soft border border-line text-xs outline-none focus:border-brand-cta"
+                aria-label="Image URL or path"
+                className="w-full h-10 px-3.5 rounded-xl bg-soft border border-line text-xs outline-none focus:border-brand-cta"
               />
-            </div>
+            )}
           </div>
 
           <div>
@@ -411,10 +581,10 @@ export function ProductFormDrawer({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploading}
               className="flex-1 h-11 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors disabled:opacity-60 cursor-pointer"
             >
-              {saving ? "Saving..." : isEdit ? "Save changes" : "Add product"}
+              {saving ? "Saving..." : uploading ? "Uploading image..." : isEdit ? "Save changes" : "Add product"}
             </button>
           </div>
         </form>
