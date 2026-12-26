@@ -30,6 +30,17 @@ Copy `.env.example` to `.env.local` and set your live domain:
 NEXT_PUBLIC_SITE_URL=https://yourdomain.com
 ```
 
-## Deploy
+## Deploy (Cloudflare Workers)
 
-Import the repository directly in [Vercel](https://vercel.com/) — Next.js 15 is auto-detected with zero extra configuration.
+Pre-configured with `@opennextjs/cloudflare` (`wrangler.jsonc` & `open-next.config.ts`).
+
+- **From CLI:**
+  ```bash
+  npx wrangler login
+  npm run deploy
+  ```
+- **From Cloudflare Dashboard (GitHub auto-deploy):**
+  1. Go to **Workers & Pages → Create → Import a repository** and select `twinkle-web`
+  2. Build command: `npx opennextjs-cloudflare build`
+  3. Deploy command: `npx opennextjs-cloudflare deploy`
+  4. Add env var: `NEXT_PUBLIC_SITE_URL=https://yourdomain.com`
