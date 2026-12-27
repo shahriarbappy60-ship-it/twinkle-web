@@ -58,16 +58,31 @@ function resolveCareExactStage(age: AgeFilterId, dob: string): number | null {
   return null;
 }
 
+function resolveCareProducts(
+  catalogProducts: CatalogProduct[],
+  ids: number[],
+  slugs?: string[]
+): CatalogProduct[] {
+  if (slugs && slugs.length > 0) {
+    const slugMap = new Map(catalogProducts.map((p) => [p.slug, p]));
+    return slugs
+      .map((slug) => slugMap.get(slug))
+      .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
+  }
+  const map = new Map(catalogProducts.map((p) => [p.id, p]));
+  return ids
+    .map((id) => map.get(id))
+    .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
+}
+
 function filterProductsByAge(
   catalogProducts: CatalogProduct[],
   ids: number[],
   age: AgeFilterId,
-  fallbackAll = true
+  fallbackAll = true,
+  slugs?: string[]
 ): CatalogProduct[] {
-  const map = new Map(catalogProducts.map((p) => [p.id, p]));
-  const all = ids
-    .map((id) => map.get(id))
-    .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
+  const all = resolveCareProducts(catalogProducts, ids, slugs);
   if (age === "all") return all;
   const ageNum = Number(age);
   const filtered = all.filter((p) =>
@@ -136,7 +151,7 @@ export function CareDetailClient({
   const toggleStep = (idx: number) => toggleCareStep(topic.slug, idx);
 
   const matchedProducts = liveAvailable
-    ? filterProductsByAge(activeProducts, topic.productIds, age)
+    ? filterProductsByAge(activeProducts, topic.productIds, age, true, topic.productSlugs)
     : [];
   const activeStarterIds =
     liveAvailable && age !== "all"

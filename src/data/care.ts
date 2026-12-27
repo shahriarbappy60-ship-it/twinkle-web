@@ -39,6 +39,8 @@ export interface CareTopic {
   callDoctor: string;
   /** Real product IDs from src/data/products.ts */
   productIds: number[];
+  /** Optional slug list so existing databases with shifted IDs still match the exact intended products */
+  productSlugs?: string[];
   /** Core starter IDs for 1-tap "Add basics" */
   starterIds: number[];
 }
@@ -306,6 +308,12 @@ export const CARE_TOPICS: CareTopic[] = [
     ],
     callDoctor: "Consult your pediatrician promptly if a baby refuses feeds, shows poor weight gain, has fewer wet diapers, or shows signs of food allergy.",
     productIds: [29, 30, 33, 25],
+    productSlugs: [
+      "organic-rice-oat-cereal",
+      "apple-mango-puree-jar",
+      "silicone-suction-bowl-spoon",
+      "ribbed-cotton-cardigan",
+    ],
     starterIds: [29, 33],
   },
   {
