@@ -120,6 +120,8 @@ function createSeededDb(hooks = {}) {
     )
     .get();
 
+  sqlite.exec(readMigration("0005_step3_gift_ribbon.sql"));
+
   const d1 = createD1Shim(sqlite, hooks);
   return { sqlite, d1, beforeTotals, afterTotals };
 }

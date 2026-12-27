@@ -15,6 +15,9 @@ export function ShopClient() {
   const params = useSearchParams();
   const [filterOpen, setFilterOpen] = useState(false);
   const products = useCatalogStore((s) => s.products);
+  const loaded = useCatalogStore((s) => s.loaded);
+  const error = useCatalogStore((s) => s.error);
+  const refresh = useCatalogStore((s) => s.refresh);
 
   const cat = (params.get("c") || "") as CategoryName | "";
   const age = params.get("a") ?? "";
@@ -57,7 +60,9 @@ export function ShopClient() {
       <div className="flex items-end justify-between gap-4 mb-6">
         <div>
           <h1 className="font-display font-semibold text-3xl md:text-4xl">Shop</h1>
-          <p className="text-sm text-mute mt-1 tabular-nums">{filtered.length} essentials</p>
+          <p className="text-sm text-mute mt-1 tabular-nums">
+            {loaded ? `${filtered.length} essentials` : error ? "Live catalog unavailable" : "Loading essentials..."}
+          </p>
         </div>
 
         <button
@@ -151,7 +156,27 @@ export function ShopClient() {
         </div>
       )}
 
-      {filtered.length > 0 ? (
+      {!loaded && error ? (
+        <div className="rounded-3xl bg-surface border border-line p-12 text-center">
+          <p className="font-display font-semibold text-xl">
+            Could not load live prices and stock
+          </p>
+          <p className="text-sm text-mute mt-1.5">
+            We do not display cached prices or stock when live store data is unavailable.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="mt-4 h-11 px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : !loaded ? (
+        <div className="rounded-3xl bg-surface border border-line p-12 text-center text-sm text-mute">
+          Loading live store catalog...
+        </div>
+      ) : filtered.length > 0 ? (
         <ProductGrid products={filtered} />
       ) : (
         <div className="rounded-3xl bg-surface border border-line p-12 text-center">

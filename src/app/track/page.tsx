@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { Gift } from "lucide-react";
+import { RIBBONS } from "@/data/products";
 import { useTwinkleStore, type OrderRecord } from "@/store/useTwinkleStore";
 import { trackSchema } from "@/lib/validation";
 import { FootprintMark } from "@/components/ui/brand-marks";
@@ -101,6 +103,9 @@ export default function TrackPage() {
   };
 
   const activeIdx = stepIndexForStatus(found?.status);
+  const ribbonObj = found?.giftRibbon
+    ? RIBBONS.find((r) => r.id === found.giftRibbon)
+    : undefined;
   const badgeText =
     found?.status === "shipped"
       ? "Shipped"
@@ -189,6 +194,44 @@ export default function TrackPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {found.items && found.items.length > 0 && (
+            <ul className="mt-5 pt-4 border-t border-line space-y-1.5 text-xs">
+              {found.items.map((it, idx) => (
+                <li key={idx} className="flex items-center justify-between gap-2">
+                  <span className="truncate flex items-center gap-1.5">
+                    <span>
+                      {it.qty}&times; {it.name}
+                      {it.size ? ` (${it.size})` : ""}
+                    </span>
+                    {it.isGift && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold shrink-0">
+                        <Gift className="w-2.5 h-2.5" /> Gift
+                      </span>
+                    )}
+                  </span>
+                  <Price amount={it.price * it.qty} className="font-semibold shrink-0" />
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {(ribbonObj || found.giftNote) && (
+            <div className="mt-4 px-3.5 py-2.5 rounded-xl bg-brand-soft/70 text-xs space-y-1">
+              {ribbonObj && (
+                <p className="font-semibold text-ink inline-flex items-center gap-2">
+                  <span
+                    className="w-3 h-3 rounded-full border border-black/15"
+                    style={{ backgroundColor: ribbonObj.hex }}
+                  />
+                  Gift Box · {ribbonObj.label} ribbon
+                </p>
+              )}
+              {found.giftNote && (
+                <p className="font-note text-base text-ink">“{found.giftNote}”</p>
+              )}
             </div>
           )}
 

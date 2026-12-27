@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
-import type { OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
+import type { GiftRibbon, OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
 import { getDB, jsonError, type AdminOrderDTO, type AdminOrderItemDTO } from "@/lib/db";
 
 interface AdminOrderRow {
@@ -18,6 +18,7 @@ interface AdminOrderRow {
   subtotal: number;
   delivery_fee: number;
   total: number;
+  gift_ribbon: GiftRibbon;
   gift_note: string;
   admin_note: string;
   created_at: string;
@@ -60,7 +61,7 @@ export async function GET(req: Request) {
     const [{ results: itemRows }, { results: eventRows }] = await Promise.all([
       db
         .prepare(
-          `SELECT order_id, product_id, variant_id, product_name, size, qty, unit_price, unit_cost
+          `SELECT order_id, product_id, variant_id, product_name, size, qty, unit_price, unit_cost, is_gift
            FROM order_items WHERE order_id IN (${placeholders}) ORDER BY id ASC`
         )
         .bind(...orderIds)
@@ -73,6 +74,7 @@ export async function GET(req: Request) {
           qty: number;
           unit_price: number;
           unit_cost: number;
+          is_gift: number;
         }>(),
       db
         .prepare(
@@ -94,6 +96,7 @@ export async function GET(req: Request) {
         qty: it.qty,
         price: it.unit_price,
         unitCost: it.unit_cost ?? 0,
+        isGift: it.is_gift === 1,
       });
       itemsByOrder.set(it.order_id, list);
     }
@@ -121,6 +124,7 @@ export async function GET(req: Request) {
       sub: o.subtotal,
       delivery: o.delivery_fee,
       total: o.total,
+      giftRibbon: o.gift_ribbon ?? "",
       giftNote: o.gift_note,
       adminNote: o.admin_note,
       createdAt: o.created_at,

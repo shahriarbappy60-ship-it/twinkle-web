@@ -1,14 +1,26 @@
 "use client";
 
 import { create } from "zustand";
-import { PRODUCTS, type Product } from "@/data/products";
-import type { PublicVariantDTO } from "@/lib/db";
+import {
+  getInStockSizesCount,
+  getTotalStock,
+  getVariantStock,
+  matchAgeAppropriateSize,
+  pickGiftBoxInitialSize,
+  resolveBulkAddPlan,
+  type CatalogProduct,
+  type CatalogVariant,
+} from "@/lib/catalog-utils";
 
-export interface CatalogProduct extends Product {
-  stock?: number;
-  compareAtPrice?: number | null;
-  variants?: PublicVariantDTO[];
-}
+export type { CatalogProduct, CatalogVariant };
+export {
+  getInStockSizesCount,
+  getTotalStock,
+  getVariantStock,
+  matchAgeAppropriateSize,
+  pickGiftBoxInitialSize,
+  resolveBulkAddPlan,
+};
 
 export interface LiveSettings {
   free_delivery_min: number;
@@ -18,7 +30,7 @@ export interface LiveSettings {
   shop_notice: string;
 }
 
-const DEFAULT_SETTINGS: LiveSettings = {
+export const DEFAULT_LIVE_SETTINGS: LiveSettings = {
   free_delivery_min: 3000,
   delivery_fee_in: 60,
   delivery_fee_out: 120,
@@ -31,8 +43,10 @@ interface CatalogState {
   settings: LiveSettings;
   loaded: boolean;
   loading: boolean;
+  error: string | null;
   hydrate: () => Promise<void>;
   refresh: () => Promise<void>;
+  seedFromServer: (products: CatalogProduct[], settings?: LiveSettings) => void;
 }
 
 let inFlight: Promise<void> | null = null;
@@ -41,24 +55,30 @@ async function fetchCatalog(
   set: (partial: Partial<CatalogState>) => void
 ): Promise<void> {
   if (inFlight) return inFlight;
-  set({ loading: true });
+  set({ loading: true, error: null });
   inFlight = fetch("/api/products", { cache: "no-store" })
     .then(async (res) => {
-      if (!res.ok) return;
+      if (!res.ok) {
+        set({ error: "Could not load live prices and stock." });
+        return;
+      }
       const data = (await res.json()) as {
         products?: CatalogProduct[];
         settings?: LiveSettings;
       };
-      if (Array.isArray(data.products) && data.products.length > 0) {
-        set({
-          products: data.products,
-          settings: data.settings ?? DEFAULT_SETTINGS,
-          loaded: true,
-        });
+      if (!Array.isArray(data.products)) {
+        set({ error: "Live catalog returned an unexpected format." });
+        return;
       }
+      set({
+        products: data.products,
+        settings: data.settings ?? DEFAULT_LIVE_SETTINGS,
+        loaded: true,
+        error: null,
+      });
     })
     .catch(() => {
-      // Keep bundled fallback catalog silently when offline
+      set({ error: "Could not load live prices and stock." });
     })
     .finally(() => {
       set({ loading: false });
@@ -68,10 +88,11 @@ async function fetchCatalog(
 }
 
 export const useCatalogStore = create<CatalogState>((set, get) => ({
-  products: PRODUCTS,
-  settings: DEFAULT_SETTINGS,
+  products: [],
+  settings: DEFAULT_LIVE_SETTINGS,
   loaded: false,
   loading: false,
+  error: null,
 
   hydrate: async () => {
     if (get().loaded || inFlight) return inFlight ?? undefined;
@@ -79,26 +100,22 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   },
 
   refresh: async () => fetchCatalog(set),
+
+  seedFromServer: (products, settings) => {
+    if (get().loaded) return;
+    set({
+      products,
+      settings: settings ?? get().settings,
+      loaded: true,
+      loading: false,
+      error: null,
+    });
+  },
 }));
 
-export function getLiveProductById(id: number): CatalogProduct | undefined {
-  const live = useCatalogStore.getState().products;
-  return live.find((p) => p.id === id) ?? PRODUCTS.find((p) => p.id === id);
-}
-
 /**
- * Resolve available stock for a specific product + size.
- * Uses per-size variants when live D1 data is hydrated; falls back safely for static bundled catalog.
+ * Returns only live catalog items (never falls back to stale static bundles).
  */
-export function getVariantStock(product: CatalogProduct, size?: string): number {
-  if (Array.isArray(product.variants) && product.variants.length > 0) {
-    const cleanSize = (size ?? "").trim();
-    const match =
-      product.variants.find((v) => v.size === cleanSize) ??
-      (cleanSize === "" && product.variants.length === 1 && product.variants[0].size === ""
-        ? product.variants[0]
-        : undefined);
-    return match ? match.stock : 0;
-  }
-  return typeof product.stock === "number" ? product.stock : Infinity;
+export function getLiveProductById(id: number): CatalogProduct | undefined {
+  return useCatalogStore.getState().products.find((p) => p.id === id);
 }

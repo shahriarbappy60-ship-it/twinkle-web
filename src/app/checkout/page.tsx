@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Gift } from "lucide-react";
+import { RIBBONS } from "@/data/products";
+import { getVariantStock } from "@/lib/catalog-utils";
 import { getValidCartEntries, useTwinkleStore } from "@/store/useTwinkleStore";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { checkoutSchema } from "@/lib/validation";
@@ -33,8 +36,12 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const cart = useTwinkleStore((s) => s.cart);
+  const giftRibbonCart = useTwinkleStore((s) => s.giftRibbonCart);
   const giftNoteCart = useTwinkleStore((s) => s.giftNoteCart);
   const recordOrder = useTwinkleStore((s) => s.recordOrder);
+  const catalogProducts = useCatalogStore((s) => s.products);
+  const catalogLoaded = useCatalogStore((s) => s.loaded);
+  const catalogError = useCatalogStore((s) => s.error);
   const settings = useCatalogStore((s) => s.settings);
   const refreshCatalog = useCatalogStore((s) => s.refresh);
 
@@ -43,8 +50,8 @@ export default function CheckoutPage() {
       Object.entries(cart)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([k, q]) => `${k}=${q}`)
-        .join("&") + `|${giftNoteCart}`,
-    [cart, giftNoteCart]
+        .join("&") + `|${giftRibbonCart}|${giftNoteCart}`,
+    [cart, giftRibbonCart, giftNoteCart]
   );
   const [idempotencyKey, setIdempotencyKey] = useState("");
   useEffect(() => {
@@ -54,7 +61,34 @@ export default function CheckoutPage() {
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
 
-  const items = getValidCartEntries(cart);
+  const rawCartQty = Object.values(cart).reduce((s, q) => s + (q > 0 ? q : 0), 0);
+  if (rawCartQty > 0 && !catalogLoaded) {
+    return (
+      <div className="max-w-[540px] mx-auto px-4 pt-16 text-center">
+        {catalogError ? (
+          <div className="rounded-3xl bg-surface border border-line p-8">
+            <h1 className="font-display font-semibold text-2xl">
+              Could not verify live prices and stock
+            </h1>
+            <p className="text-sm text-mute mt-2">
+              Please retry loading current catalog availability before checkout.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refreshCatalog()}
+              className="mt-5 h-11 px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-mute">Loading live checkout details...</p>
+        )}
+      </div>
+    );
+  }
+
+  const items = getValidCartEntries(cart, catalogProducts);
   if (items.length === 0) {
     return (
       <div className="max-w-[540px] mx-auto px-4 pt-16 text-center">
@@ -77,9 +111,18 @@ export default function CheckoutPage() {
         ? settings.delivery_fee_in
         : settings.delivery_fee_out;
   const total = sub + delivery;
+  const ribbonObj = RIBBONS.find((r) => r.id === giftRibbonCart);
+  const hasStockIssue = items.some((it) => {
+    const avail = getVariantStock(it.product, it.size);
+    return avail <= 0 || it.qty > avail;
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (hasStockIssue) {
+      setErrors({ form: "One or more items in your bag are out of stock." });
+      return;
+    }
     const parsed = checkoutSchema.safeParse({ name, phone, addr, area, pay });
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -99,11 +142,13 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           idempotencyKey: idempotencyKey || undefined,
           ...parsed.data,
+          giftRibbon: giftRibbonCart,
           giftNote: giftNoteCart,
           items: items.map((it) => ({
             productId: it.product.id,
             size: it.size,
             qty: it.qty,
+            isGift: it.isGift,
           })),
         }),
       });
@@ -275,8 +320,8 @@ export default function CheckoutPage() {
 
           <button
             type="submit"
-            disabled={submitting}
-            className="w-full h-12 mt-2 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-60"
+            disabled={submitting || hasStockIssue}
+            className="w-full h-12 mt-2 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {submitting ? "Placing order..." : <>Place order &middot; <Price amount={total} /></>}
           </button>
@@ -293,7 +338,14 @@ export default function CheckoutPage() {
                   className="w-12 h-12 rounded-xl object-cover bg-soft art-img"
                 />
                 <div className="flex-1 min-w-0 text-sm">
-                  <p className="font-semibold truncate">{it.product.name}</p>
+                  <p className="font-semibold truncate flex items-center gap-1.5">
+                    <span className="truncate">{it.product.name}</span>
+                    {it.isGift && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold shrink-0">
+                        <Gift className="w-2.5 h-2.5" /> Gift
+                      </span>
+                    )}
+                  </p>
                   <p className="text-xs text-mute">
                     Qty {it.qty}
                     {it.size ? ` · ${it.size}` : ""}
@@ -303,9 +355,18 @@ export default function CheckoutPage() {
               </li>
             ))}
           </ul>
-          {giftNoteCart && (
-            <div className="mb-4 px-3 py-2 rounded-xl bg-brand-soft font-note text-lg">
-              “{giftNoteCart}”
+          {(ribbonObj || giftNoteCart) && (
+            <div className="mb-4 px-3 py-2.5 rounded-xl bg-brand-soft space-y-1">
+              {ribbonObj && (
+                <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                  <span
+                    className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                    style={{ backgroundColor: ribbonObj.hex }}
+                  />
+                  <span>Gift Box · {ribbonObj.label} ribbon</span>
+                </div>
+              )}
+              {giftNoteCart && <p className="font-note text-lg">“{giftNoteCart}”</p>}
             </div>
           )}
           <div className="border-t border-line pt-4 space-y-2 text-sm">

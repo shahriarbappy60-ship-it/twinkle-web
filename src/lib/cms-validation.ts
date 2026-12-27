@@ -10,6 +10,15 @@ export const CATEGORY_VALUES = [
   "Travel",
 ] as const;
 
+export const RIBBON_VALUES = [
+  "indigo",
+  "periwinkle",
+  "blush",
+  "cloud",
+] as const;
+
+export type GiftRibbon = "" | (typeof RIBBON_VALUES)[number];
+
 export const ORDER_STATUS_VALUES = [
   "pending",
   "confirmed",
@@ -202,6 +211,7 @@ export const createOrderSchema = z.object({
   addr: z.string().trim().min(10, "Enter your full address").max(400),
   area: z.enum(["in", "out"]),
   pay: z.enum(["Cash on delivery", "bKash (demo)", "Nagad (demo)", "Card (demo)", "bKash", "Nagad", "Card"]),
+  giftRibbon: z.enum(["", ...RIBBON_VALUES]).optional().default(""),
   giftNote: z.string().trim().max(240).optional().default(""),
   items: z
     .array(
@@ -209,6 +219,7 @@ export const createOrderSchema = z.object({
         productId: z.coerce.number().int().positive(),
         size: z.string().trim().max(40).optional().default(""),
         qty: z.coerce.number().int().min(1).max(50),
+        isGift: z.boolean().optional().default(false),
       })
     )
     .min(1, "Bag is empty")

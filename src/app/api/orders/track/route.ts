@@ -1,5 +1,5 @@
 import { trackSchema } from "@/lib/validation";
-import type { OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
+import type { GiftRibbon, OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
 import { getDB, jsonError, type PublicOrderDTO } from "@/lib/db";
 
 interface PublicOrderTrackRow {
@@ -15,6 +15,7 @@ interface PublicOrderTrackRow {
   subtotal: number;
   delivery_fee: number;
   total: number;
+  gift_ribbon: GiftRibbon;
   gift_note: string;
   created_at: string;
 }
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
     // Explicitly omit admin_note, access_token, and unit_cost on public lookup
     const order = await db
       .prepare(
-        `SELECT id, order_no, status, payment_status, return_status, customer_name, phone, area, payment_method, subtotal, delivery_fee, total, gift_note, created_at
+        `SELECT id, order_no, status, payment_status, return_status, customer_name, phone, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
          FROM orders WHERE order_no = ? AND phone = ? LIMIT 1`
       )
       .bind(parsed.data.orderNo, parsed.data.phone)
@@ -46,9 +47,9 @@ export async function GET(req: Request) {
 
     const [{ results: items }, { results: events }] = await Promise.all([
       db
-        .prepare("SELECT product_id, product_name, size, qty, unit_price FROM order_items WHERE order_id = ? ORDER BY id ASC")
+        .prepare("SELECT product_id, product_name, size, qty, unit_price, is_gift FROM order_items WHERE order_id = ? ORDER BY id ASC")
         .bind(order.id)
-        .all<{ product_id: number | null; product_name: string; size: string; qty: number; unit_price: number }>(),
+        .all<{ product_id: number | null; product_name: string; size: string; qty: number; unit_price: number; is_gift: number }>(),
       db
         .prepare("SELECT status, note, created_at FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC")
         .bind(order.id)
@@ -67,6 +68,7 @@ export async function GET(req: Request) {
       sub: order.subtotal,
       delivery: order.delivery_fee,
       total: order.total,
+      giftRibbon: order.gift_ribbon ?? "",
       giftNote: order.gift_note,
       date: new Date(order.created_at).toLocaleDateString("en-GB", {
         day: "numeric",
@@ -79,6 +81,7 @@ export async function GET(req: Request) {
         size: it.size,
         qty: it.qty,
         price: it.unit_price,
+        isGift: it.is_gift === 1,
       })),
       events: (events ?? []).map((ev) => ({
         status: ev.status,

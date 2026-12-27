@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Search, X } from "lucide-react";
+import { Copy, Gift, Search, X } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Price } from "@/components/ui/price";
+import { RIBBONS } from "@/data/products";
 import {
   ALLOWED_RETURN_TRANSITIONS,
   ALLOWED_STATUS_TRANSITIONS,
@@ -169,7 +170,14 @@ export default function AdminOrdersPage() {
                       <p className="text-xs text-mute tabular-nums">{o.phone}</p>
                     </td>
                     <td className="px-3 py-3 text-xs text-mute whitespace-nowrap">
-                      {o.items.reduce((s, it) => s + it.qty, 0)} items &middot; {o.pay} ({o.paymentStatus})
+                      <span>
+                        {o.items.reduce((s, it) => s + it.qty, 0)} items &middot; {o.pay} ({o.paymentStatus})
+                      </span>
+                      {(o.giftRibbon || o.items.some((it) => it.isGift)) && (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold">
+                          <Gift className="w-2.5 h-2.5" /> Gift
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
                       <Price amount={o.total} className="font-bold" />
@@ -341,11 +349,18 @@ export default function AdminOrdersPage() {
                 <ul className="space-y-2 text-sm">
                   {selected.items.map((it, idx) => (
                     <li key={idx} className="flex justify-between gap-2">
-                      <span className="truncate">
-                        {it.qty}&times; {it.name} {it.size ? `(${it.size})` : ""}
-                        {it.unitCost > 0 && (
-                          <span className="ml-1.5 text-[11px] text-mute tabular-nums">
-                            [cost ৳{it.unitCost}]
+                      <span className="truncate flex items-center gap-1.5">
+                        <span className="truncate">
+                          {it.qty}&times; {it.name} {it.size ? `(${it.size})` : ""}
+                          {it.unitCost > 0 && (
+                            <span className="ml-1.5 text-[11px] text-mute tabular-nums">
+                              [cost ৳{it.unitCost}]
+                            </span>
+                          )}
+                        </span>
+                        {it.isGift && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold shrink-0">
+                            <Gift className="w-2.5 h-2.5" /> Gift box
                           </span>
                         )}
                       </span>
@@ -353,10 +368,24 @@ export default function AdminOrdersPage() {
                     </li>
                   ))}
                 </ul>
-                {selected.giftNote && (
-                  <p className="mt-3 px-3 py-2 rounded-xl bg-brand-soft font-note text-base">
-                    “{selected.giftNote}”
-                  </p>
+                {(selected.giftRibbon || selected.giftNote) && (
+                  <div className="mt-3 px-3 py-2 rounded-xl bg-brand-soft space-y-1">
+                    {selected.giftRibbon && (() => {
+                      const rib = RIBBONS.find((r) => r.id === selected.giftRibbon);
+                      return (
+                        <p className="text-xs font-semibold text-ink flex items-center gap-2">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                            style={{ backgroundColor: rib?.hex ?? "#485B95" }}
+                          />
+                          <span>Ribbon: {rib?.label ?? selected.giftRibbon}</span>
+                        </p>
+                      );
+                    })()}
+                    {selected.giftNote && (
+                      <p className="font-note text-base">“{selected.giftNote}”</p>
+                    )}
+                  </div>
                 )}
                 <div className="mt-3 pt-3 border-t border-line space-y-1 text-xs">
                   <div className="flex justify-between">

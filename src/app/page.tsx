@@ -1,26 +1,35 @@
 import Link from "next/link";
 import { ArrowRight, Check, Gift, RefreshCw, ShieldCheck, Truck } from "lucide-react";
-import { CATEGORIES, PRODUCTS } from "@/data/products";
+import { CATEGORIES } from "@/data/products";
 import { CARE_TOPICS } from "@/data/care";
 import { CareIcon } from "@/components/care/CareIcon";
+import { CatalogSeeder } from "@/components/shop/CatalogSeeder";
 import { ProductGrid } from "@/components/shop/ProductGrid";
 import { DaisyMark, FootprintMark } from "@/components/ui/brand-marks";
 import { Price } from "@/components/ui/price";
 import { JsonLd } from "@/components/ui/JsonLd";
+import { loadLivePublicCatalog } from "@/lib/db";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
-import { AGE_SUBS, AGES, FREE_DELIVERY_MIN } from "@/lib/format";
+import { AGE_SUBS, AGES } from "@/lib/format";
 
-export default function HomePage() {
-  const favorites = PRODUCTS.filter((p) => p.featured).slice(0, 4);
-  const floatItem = PRODUCTS.find((p) => p.id === 1);
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const catalog = await loadLivePublicCatalog();
+  const liveProducts = catalog.products;
+  const settings = catalog.settings;
+
+  const favorites = liveProducts.filter((p) => p.featured).slice(0, 4);
+  const floatItem = liveProducts.find((p) => p.id === 1) ?? favorites[0];
   const giftStack = [
-    PRODUCTS.find((p) => p.id === 9),
-    PRODUCTS.find((p) => p.id === 1),
-    PRODUCTS.find((p) => p.id === 10),
+    liveProducts.find((p) => p.id === 9),
+    liveProducts.find((p) => p.id === 1),
+    liveProducts.find((p) => p.id === 10),
   ].filter((p): p is NonNullable<typeof p> => Boolean(p));
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 md:px-6 pb-8">
+      {catalog.ok && <CatalogSeeder products={liveProducts} settings={settings} />}
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -31,9 +40,8 @@ export default function HomePage() {
           logo: `${SITE_URL}/brand/twinkle-logo.jpg`,
         }}
       />
-      {/* 1. Ethereal Editorial Hero (compact centered above-the-fold on mobile, airy 2-col on desktop) */}
+      {/* 1. Ethereal Editorial Hero */}
       <section className="mt-3 md:mt-6 relative overflow-hidden rounded-[1.75rem] md:rounded-[2rem] border border-line shadow-[var(--shadow-sm)] bg-[radial-gradient(circle_at_82%_22%,rgba(232,237,248,0.95)_0%,transparent_48%),linear-gradient(148deg,#dfe6f5_0%,#f0f3fb_52%,#ffffff_100%)] dark:bg-[radial-gradient(circle_at_80%_18%,rgba(143,164,220,0.16)_0%,transparent_46%),linear-gradient(148deg,#192340_0%,#131a30_55%,#181d33_100%)]">
-        {/* Whisper-soft daisy accents echoing the Twinkle logo */}
         <DaisyMark className="w-7 h-7 text-brand/60 absolute top-7 right-8 pointer-events-none hidden sm:block" />
         <DaisyMark className="w-5 h-5 text-brand/45 absolute bottom-8 right-[14%] pointer-events-none hidden md:block" />
         <DaisyMark className="w-4 h-4 text-brand/40 absolute top-1/2 left-[47%] pointer-events-none hidden md:block" />
@@ -82,7 +90,7 @@ export default function HomePage() {
               </span>
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                Free <Price amount={FREE_DELIVERY_MIN} />+
+                Free <Price amount={settings.free_delivery_min} />+
               </span>
             </div>
           </div>
@@ -101,7 +109,7 @@ export default function HomePage() {
               />
             </div>
 
-            {floatItem && (
+            {catalog.ok && floatItem && (
               <Link
                 href={`/product/${floatItem.slug}`}
                 className="hidden md:flex absolute bottom-5 -left-4 items-center gap-3 p-2 pr-4 rounded-2xl bg-surface border border-line shadow-[var(--shadow-md)] hover:-translate-y-0.5 transition-transform"
@@ -121,7 +129,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. Living Growth Ruler (clean wooden-tick feel, logo Periwinkle accents) */}
+      {/* 2. Living Growth Ruler */}
       <section className="mt-12 md:mt-16">
         <div className="flex items-end justify-between mb-4">
           <h2 className="font-display font-semibold text-2xl md:text-[1.75rem]">
@@ -153,7 +161,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2b. Quick Care Strip — all 6 guides, 1-tap access right above Shop by aisle */}
+      {/* 2b. Quick Care Strip */}
       <section aria-label="Care guides" className="mt-5">
         <div className="rounded-2xl bg-brand-soft/70 border border-line px-3.5 py-2.5 sm:px-4 flex items-center gap-3">
           <Link
@@ -221,7 +229,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Newborn Favorites (Ultra-clean 4-card row) */}
+      {/* 4. Live Featured Favorites (from D1) */}
       <section className="mt-14 md:mt-20">
         <div className="flex items-end justify-between mb-6">
           <h2 className="font-display font-semibold text-2xl md:text-[1.75rem]">
@@ -234,7 +242,34 @@ export default function HomePage() {
             Newborn <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-        <ProductGrid products={favorites} />
+        {!catalog.ok ? (
+          <div className="rounded-3xl bg-surface border border-line p-8 text-center">
+            <p className="font-semibold text-sm text-ink">
+              Live catalog could not be loaded right now.
+            </p>
+            <p className="text-xs text-mute mt-1">
+              We hide prices and stock rather than showing outdated information.
+            </p>
+            <Link
+              href="/shop"
+              className="mt-4 h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center"
+            >
+              Open shop
+            </Link>
+          </div>
+        ) : favorites.length > 0 ? (
+          <ProductGrid products={favorites} />
+        ) : (
+          <div className="rounded-3xl bg-surface border border-line p-8 text-center">
+            <p className="text-sm text-mute">No featured essentials right now.</p>
+            <Link
+              href="/shop"
+              className="mt-3 h-10 px-5 rounded-full bg-soft text-xs font-semibold inline-flex items-center"
+            >
+              Browse full catalog
+            </Link>
+          </div>
+        )}
       </section>
 
       {/* 5. Signature Gift Box Spotlight */}
@@ -288,9 +323,11 @@ export default function HomePage() {
           </span>
           <div className="text-sm">
             <p className="font-semibold">
-              Free from <Price amount={FREE_DELIVERY_MIN} />
+              Free from <Price amount={settings.free_delivery_min} />
             </p>
-            <p className="text-xs text-mute">৳60 Dhaka · ৳120 outside</p>
+            <p className="text-xs text-mute">
+              ৳{settings.delivery_fee_in} Dhaka · ৳{settings.delivery_fee_out} outside
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-3.5">

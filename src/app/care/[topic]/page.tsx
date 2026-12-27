@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CARE_TOPICS, getCareTopic } from "@/data/care";
 import { CareDetailClient } from "@/components/care/CareDetailClient";
+import { CatalogSeeder } from "@/components/shop/CatalogSeeder";
 import { JsonLd } from "@/components/ui/JsonLd";
+import { loadLivePublicCatalog } from "@/lib/db";
 import { SITE_URL } from "@/lib/site";
 
-export function generateStaticParams() {
-  return CARE_TOPICS.map((t) => ({ topic: t.slug }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -37,8 +37,13 @@ export default async function CareTopicPage({
   const prevTopic = idx > 0 ? CARE_TOPICS[idx - 1] : null;
   const nextTopic = idx < CARE_TOPICS.length - 1 ? CARE_TOPICS[idx + 1] : null;
 
+  const catalog = await loadLivePublicCatalog();
+
   return (
     <>
+      {catalog.ok && (
+        <CatalogSeeder products={catalog.products} settings={catalog.settings} />
+      )}
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -46,7 +51,12 @@ export default async function CareTopicPage({
           itemListElement: [
             { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
             { "@type": "ListItem", position: 2, name: "Care", item: `${SITE_URL}/care` },
-            { "@type": "ListItem", position: 3, name: topic.title, item: `${SITE_URL}/care/${topic.slug}` },
+            {
+              "@type": "ListItem",
+              position: 3,
+              name: topic.title,
+              item: `${SITE_URL}/care/${topic.slug}`,
+            },
           ],
         }}
       />
@@ -61,6 +71,7 @@ export default async function CareTopicPage({
           topic={topic}
           prevTopic={prevTopic}
           nextTopic={nextTopic}
+          initialCatalog={catalog}
         />
       </Suspense>
     </>

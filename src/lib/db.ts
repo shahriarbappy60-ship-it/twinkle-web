@@ -1,6 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { CategoryName, Product } from "@/data/products";
-import type { OrderStatus, PaymentStatus, ReturnStatus } from "./cms-validation";
+import type { GiftRibbon, OrderStatus, PaymentStatus, ReturnStatus } from "./cms-validation";
 
 export interface RuntimeEnv {
   DB?: D1Database;
@@ -104,6 +104,7 @@ export interface PublicOrderItemDTO {
   size: string;
   qty: number;
   price: number;
+  isGift: boolean;
 }
 
 /** Public-facing order DTO — strictly excludes adminNote, restocked, and item unitCost. */
@@ -121,6 +122,7 @@ export interface PublicOrderDTO {
   sub: number;
   delivery: number;
   total: number;
+  giftRibbon: GiftRibbon;
   giftNote: string;
   date: string;
   items: PublicOrderItemDTO[];
@@ -135,6 +137,7 @@ export interface AdminOrderItemDTO {
   qty: number;
   price: number;
   unitCost: number;
+  isGift: boolean;
 }
 
 export interface AdminOrderDTO {
@@ -153,6 +156,7 @@ export interface AdminOrderDTO {
   sub: number;
   delivery: number;
   total: number;
+  giftRibbon: GiftRibbon;
   giftNote: string;
   adminNote: string;
   createdAt: string;
@@ -338,4 +342,135 @@ export function jsonError(message: string, status = 400, details?: unknown) {
     details ? { error: message, details } : { error: message },
     { status, headers: { "Cache-Control": "no-store" } }
   );
+}
+
+export interface LiveCatalogResult {
+  ok: boolean;
+  products: PublicProductDTO[];
+  settings: StoreSettings;
+  error?: string;
+}
+
+export interface LiveProductResult {
+  ok: boolean;
+  product: PublicProductDTO | null;
+  related: PublicProductDTO[];
+  settings: StoreSettings;
+  error?: string;
+}
+
+export interface LiveSitemapProduct {
+  slug: string;
+  updatedAt: string;
+}
+
+/**
+ * Loads live active products + variants + store settings directly from D1.
+ * Never falls back to stale bundled prices/stock when DB fails or is unavailable.
+ */
+export async function loadLivePublicCatalog(): Promise<LiveCatalogResult> {
+  try {
+    const db = await getDB();
+    const [{ results }, settings] = await Promise.all([
+      db
+        .prepare(
+          `SELECT ${PUBLIC_PRODUCT_COLUMNS} FROM products WHERE active = 1 ORDER BY sort_order ASC, id DESC`
+        )
+        .all<PublicProductRow>(),
+      getStoreSettings(db),
+    ]);
+    const rows = results ?? [];
+    const variantsMap = await fetchPublicVariantsByProductIds(
+      db,
+      rows.map((r) => r.id)
+    );
+    return {
+      ok: true,
+      products: rows.map((row) => mapPublicProductRow(row, variantsMap.get(row.id) ?? [])),
+      settings,
+    };
+  } catch (err) {
+    console.error("loadLivePublicCatalog failed:", err);
+    return {
+      ok: false,
+      products: [],
+      settings: DEFAULT_SETTINGS,
+      error: "Live catalog could not be loaded.",
+    };
+  }
+}
+
+export async function loadLivePublicProductBySlug(slug: string): Promise<LiveProductResult> {
+  try {
+    const clean = slug.trim().toLowerCase();
+    if (!clean) {
+      return { ok: true, product: null, related: [], settings: DEFAULT_SETTINGS };
+    }
+    const db = await getDB();
+    const [row, settings] = await Promise.all([
+      db
+        .prepare(
+          `SELECT ${PUBLIC_PRODUCT_COLUMNS} FROM products WHERE slug = ? AND active = 1 LIMIT 1`
+        )
+        .bind(clean)
+        .first<PublicProductRow>(),
+      getStoreSettings(db),
+    ]);
+
+    if (!row) {
+      return { ok: true, product: null, related: [], settings };
+    }
+
+    const { results: relatedRows } = await db
+      .prepare(
+        `SELECT ${PUBLIC_PRODUCT_COLUMNS} FROM products
+         WHERE active = 1 AND id != ?
+           AND (category = ? OR (min_age <= ? AND max_age >= ?))
+         ORDER BY CASE WHEN category = ? THEN 0 ELSE 1 END, sort_order ASC, id DESC
+         LIMIT 4`
+      )
+      .bind(row.id, row.category, row.max_age, row.min_age, row.category)
+      .all<PublicProductRow>();
+
+    const allRows = [row, ...(relatedRows ?? [])];
+    const variantsMap = await fetchPublicVariantsByProductIds(
+      db,
+      allRows.map((r) => r.id)
+    );
+
+    return {
+      ok: true,
+      product: mapPublicProductRow(row, variantsMap.get(row.id) ?? []),
+      related: (relatedRows ?? []).map((r) => mapPublicProductRow(r, variantsMap.get(r.id) ?? [])),
+      settings,
+    };
+  } catch (err) {
+    console.error("loadLivePublicProductBySlug failed:", err);
+    return {
+      ok: false,
+      product: null,
+      related: [],
+      settings: DEFAULT_SETTINGS,
+      error: "Live product details could not be loaded.",
+    };
+  }
+}
+
+export async function loadLiveSitemapProducts(): Promise<{
+  ok: boolean;
+  items: LiveSitemapProduct[];
+}> {
+  try {
+    const db = await getDB();
+    const { results } = await db
+      .prepare("SELECT slug, updated_at FROM products WHERE active = 1 ORDER BY sort_order ASC, id DESC")
+      .all<{ slug: string; updated_at: string }>();
+    return {
+      ok: true,
+      items: (results ?? []).map((r) => ({ slug: r.slug, updatedAt: r.updated_at })),
+    };
+  } catch (err) {
+    console.error("loadLiveSitemapProducts failed:", err);
+    return { ok: false, items: [] };
+  }
 }

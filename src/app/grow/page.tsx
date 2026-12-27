@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Lock } from "lucide-react";
-import { PRODUCTS } from "@/data/products";
 import { STAGE_NOTES } from "@/data/content";
 import { AGES } from "@/lib/format";
 import { getAgeStage } from "@/lib/age";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { ProductGrid } from "@/components/shop/ProductGrid";
 import { FootprintMark } from "@/components/ui/brand-marks";
@@ -15,11 +15,20 @@ export default function GrowPage() {
   const [mounted, setMounted] = useState(false);
   const dob = useTwinkleStore((s) => s.dob);
   const setDob = useTwinkleStore((s) => s.setDob);
+  const products = useCatalogStore((s) => s.products);
+  const loaded = useCatalogStore((s) => s.loaded);
+  const error = useCatalogStore((s) => s.error);
+  const refresh = useCatalogStore((s) => s.refresh);
 
   useEffect(() => setMounted(true), []);
   const stage = mounted && dob ? getAgeStage(dob) : null;
   const activeIdx =
     typeof stage === "number" ? (stage < 0 ? 0 : stage <= 5 ? stage : null) : null;
+
+  const matched =
+    activeIdx !== null && loaded
+      ? products.filter((p) => p.minAge <= activeIdx && p.maxAge >= activeIdx)
+      : [];
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 md:px-6 pt-8 pb-12">
@@ -112,11 +121,26 @@ export default function GrowPage() {
           <h2 className="font-display font-semibold text-2xl mb-6">
             For {AGES[activeIdx]}
           </h2>
-          <ProductGrid
-            products={PRODUCTS.filter(
-              (p) => p.minAge <= activeIdx && p.maxAge >= activeIdx
-            )}
-          />
+          {!loaded && error ? (
+            <div className="rounded-3xl bg-surface border border-line p-8 text-center">
+              <p className="text-sm font-semibold text-ink">
+                Could not load live age-matched essentials.
+              </p>
+              <button
+                type="button"
+                onClick={() => void refresh()}
+                className="mt-3 h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          ) : !loaded ? (
+            <p className="text-sm text-mute">Loading live products...</p>
+          ) : matched.length > 0 ? (
+            <ProductGrid products={matched} />
+          ) : (
+            <p className="text-sm text-mute">No essentials listed for this stage yet.</p>
+          )}
         </section>
       )}
     </div>

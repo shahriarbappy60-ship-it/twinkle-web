@@ -4,23 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Search, X } from "lucide-react";
-import { PRODUCTS } from "@/data/products";
+import { getTotalStock } from "@/lib/catalog-utils";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { CARE_TOPICS } from "@/data/care";
 import { CareIcon } from "@/components/care/CareIcon";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { Price } from "@/components/ui/price";
 
-const BUNDLED_SLUGS = new Set(PRODUCTS.map((p) => p.slug));
-
 export function SearchModal() {
   const open = useTwinkleStore((s) => s.searchOpen);
   const setOpen = useTwinkleStore((s) => s.setSearchOpen);
   const products = useCatalogStore((s) => s.products);
+  const loaded = useCatalogStore((s) => s.loaded);
+  const loading = useCatalogStore((s) => s.loading);
+  const error = useCatalogStore((s) => s.error);
+  const refresh = useCatalogStore((s) => s.refresh);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Cmd/Ctrl + K shortcut
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -42,17 +43,23 @@ export function SearchModal() {
   }, [open]);
 
   const clean = query.trim().toLowerCase();
-  const matches = clean
-    ? products.filter((p) =>
-        `${p.name} ${p.category} ${p.material} ${p.description}`
-          .toLowerCase()
-          .includes(clean)
-      ).slice(0, 8)
-    : products.filter((p) => p.featured).slice(0, 4);
+  const matches = loaded
+    ? clean
+      ? products
+          .filter((p) =>
+            `${p.name} ${p.category} ${p.material} ${p.description}`
+              .toLowerCase()
+              .includes(clean)
+          )
+          .slice(0, 8)
+      : products.filter((p) => p.featured).slice(0, 4)
+    : [];
 
   const careMatches = clean
     ? CARE_TOPICS.filter((t) =>
-        `${t.title} ${t.subtitle} ${t.quickFacts.join(" ")} ${t.steps.map((s) => s.title + " " + s.detail).join(" ")}`
+        `${t.title} ${t.subtitle} ${t.quickFacts.join(" ")} ${t.steps
+          .map((s) => s.title + " " + s.detail)
+          .join(" ")}`
           .toLowerCase()
           .includes(clean)
       ).slice(0, 3)
@@ -127,34 +134,52 @@ export function SearchModal() {
                   ))}
                 </div>
               )}
-              {matches.length === 0 && careMatches.length === 0 ? (
+
+              {!loaded && error ? (
+                <div className="text-center py-8 px-4">
+                  <p className="text-sm font-semibold text-ink">
+                    Live products could not be loaded.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void refresh()}
+                    className="mt-3 h-9 px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : !loaded && loading ? (
+                <p className="text-sm text-mute text-center py-8">Loading live products...</p>
+              ) : matches.length === 0 && careMatches.length === 0 ? (
                 <p className="text-sm text-mute text-center py-10">
-                  No results for “{query}”
+                  {clean ? `No results for “${query}”` : "No featured items right now."}
                 </p>
               ) : (
-                matches.map((p) => (
-                  <Link
-                    key={p.id}
-                    href={
-                      BUNDLED_SLUGS.has(p.slug)
-                        ? `/product/${p.slug}`
-                        : `/product/view?slug=${encodeURIComponent(p.slug)}`
-                    }
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-3 p-2 rounded-2xl hover:bg-soft transition-colors"
-                  >
-                    <img
-                      src={p.image}
-                      alt={p.name}
-                      className="w-12 h-12 rounded-xl object-cover bg-soft shrink-0 art-img"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold truncate">{p.name}</p>
-                      <p className="text-xs text-mute">{p.category}</p>
-                    </div>
-                    <Price amount={p.price} className="text-sm font-bold" />
-                  </Link>
-                ))
+                matches.map((p) => {
+                  const soldOut = getTotalStock(p) <= 0;
+                  return (
+                    <Link
+                      key={p.id}
+                      href={`/product/${encodeURIComponent(p.slug)}`}
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 p-2 rounded-2xl hover:bg-soft transition-colors"
+                    >
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        className="w-12 h-12 rounded-xl object-cover bg-soft shrink-0 art-img"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold truncate">{p.name}</p>
+                        <p className="text-xs text-mute">
+                          {p.category}
+                          {soldOut ? " · Sold out" : ""}
+                        </p>
+                      </div>
+                      <Price amount={p.price} className="text-sm font-bold" />
+                    </Link>
+                  );
+                })
               )}
               {clean && matches.length > 0 && (
                 <Link

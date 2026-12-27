@@ -9,8 +9,9 @@ import {
   QUICK_CHECKS,
   type AgeFilterId,
 } from "@/data/care";
-import { getProductById } from "@/data/products";
+import type { CatalogProduct } from "@/lib/catalog-utils";
 import { getAgeStage } from "@/lib/age";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { CareIcon } from "./CareIcon";
 import { DaisyMark, FootprintMark } from "@/components/ui/brand-marks";
@@ -26,8 +27,14 @@ function stageToFilter(stage: number | "invalid" | null): AgeFilterId {
   return "all";
 }
 
-function productCountForAge(ids: number[], ageFilter: AgeFilterId): number {
-  const prods = ids.map(getProductById).filter((p): p is NonNullable<typeof p> => Boolean(p));
+function productCountForAge(
+  products: CatalogProduct[],
+  ids: number[],
+  ageFilter: AgeFilterId
+): number {
+  const prods = ids
+    .map((id) => products.find((p) => p.id === id))
+    .filter((p): p is CatalogProduct => Boolean(p));
   if (ageFilter === "all") return prods.length;
   const ageNum = Number(ageFilter);
   const matching = prods.filter((p) =>
@@ -44,6 +51,8 @@ export function CareHubClient() {
   const [syncedFromDob, setSyncedFromDob] = useState(false);
   const [openCheck, setOpenCheck] = useState<string | null>(null);
   const dob = useTwinkleStore((s) => s.dob);
+  const products = useCatalogStore((s) => s.products);
+  const loaded = useCatalogStore((s) => s.loaded);
 
   useEffect(() => {
     setMounted(true);
@@ -118,7 +127,7 @@ export function CareHubClient() {
       <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
         {CARE_TOPICS.map((topic) => {
           const href = age === "all" ? `/care/${topic.slug}` : `/care/${topic.slug}?a=${age}`;
-          const prodCount = productCountForAge(topic.productIds, age);
+          const prodCount = loaded ? productCountForAge(products, topic.productIds, age) : null;
           const ageSnippet =
             age !== "all" ? topic.ageNotes[age] : undefined;
 
@@ -145,7 +154,7 @@ export function CareHubClient() {
               </p>
 
               <div className="mt-auto pt-5 flex items-center justify-between text-xs font-semibold text-ink-soft">
-                <span>{prodCount} essentials</span>
+                <span>{prodCount !== null ? `${prodCount} essentials` : "Guide"}</span>
                 <ArrowRight className="w-4 h-4 text-mute group-hover:text-brand-cta group-hover:translate-x-1 transition-all" />
               </div>
             </Link>

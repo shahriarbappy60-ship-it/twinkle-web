@@ -1,4 +1,10 @@
-import { createOrderSchema, type OrderStatus, type PaymentStatus, type ReturnStatus } from "@/lib/cms-validation";
+import {
+  createOrderSchema,
+  type GiftRibbon,
+  type OrderStatus,
+  type PaymentStatus,
+  type ReturnStatus,
+} from "@/lib/cms-validation";
 import {
   getDB,
   getStoreSettings,
@@ -36,6 +42,7 @@ interface ExistingOrderRow {
   subtotal: number;
   delivery_fee: number;
   total: number;
+  gift_ribbon: GiftRibbon;
   gift_note: string;
   created_at: string;
 }
@@ -47,7 +54,7 @@ async function loadPublicOrderByIdempotencyKey(
   const row = await db
     .prepare(
       `SELECT id, order_no, access_token, status, payment_status, return_status,
-              customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_note, created_at
+              customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
        FROM orders WHERE idempotency_key = ? LIMIT 1`
     )
     .bind(idempotencyKey)
@@ -56,9 +63,9 @@ async function loadPublicOrderByIdempotencyKey(
   if (!row) return null;
 
   const { results: items } = await db
-    .prepare("SELECT product_id, product_name, size, qty, unit_price FROM order_items WHERE order_id = ? ORDER BY id ASC")
+    .prepare("SELECT product_id, product_name, size, qty, unit_price, is_gift FROM order_items WHERE order_id = ? ORDER BY id ASC")
     .bind(row.id)
-    .all<{ product_id: number | null; product_name: string; size: string; qty: number; unit_price: number }>();
+    .all<{ product_id: number | null; product_name: string; size: string; qty: number; unit_price: number; is_gift: number }>();
 
   return {
     no: row.order_no,
@@ -74,6 +81,7 @@ async function loadPublicOrderByIdempotencyKey(
     sub: row.subtotal,
     delivery: row.delivery_fee,
     total: row.total,
+    giftRibbon: row.gift_ribbon ?? "",
     giftNote: row.gift_note,
     date: new Date(row.created_at).toLocaleDateString("en-GB", {
       day: "numeric",
@@ -86,6 +94,7 @@ async function loadPublicOrderByIdempotencyKey(
       size: it.size,
       qty: it.qty,
       price: it.unit_price,
+      isGift: it.is_gift === 1,
     })),
   };
 }
@@ -155,6 +164,7 @@ export async function POST(req: Request) {
       size: string;
       qty: number;
       unitPrice: number;
+      isGift: boolean;
     }[] = [];
 
     for (const item of input.items) {
@@ -196,6 +206,7 @@ export async function POST(req: Request) {
         size: matched.size,
         qty: item.qty,
         unitPrice: p.price,
+        isGift: Boolean(item.isGift),
       });
     }
 
@@ -238,13 +249,16 @@ export async function POST(req: Request) {
     // 5. Insert initial order_events row
     const statements: D1PreparedStatement[] = [];
 
+    const hasGiftItems = resolvedItems.some((it) => it.isGift);
+    const effectiveGiftRibbon: GiftRibbon = hasGiftItems ? input.giftRibbon : "";
+
     statements.push(
       db
         .prepare(
           `INSERT INTO orders (
              order_no, access_token, idempotency_key, status, payment_status, return_status, restocked,
-             customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_note
-           ) VALUES (?, ?, ?, 'pending', 'unpaid', 'none', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note
+           ) VALUES (?, ?, ?, 'pending', 'unpaid', 'none', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           orderNo,
@@ -258,6 +272,7 @@ export async function POST(req: Request) {
           subtotal,
           deliveryFee,
           total,
+          effectiveGiftRibbon,
           input.giftNote
         )
     );
@@ -277,7 +292,7 @@ export async function POST(req: Request) {
         db
           .prepare(
             `INSERT INTO order_items (
-               order_id, product_id, variant_id, product_name, size, qty, unit_price, unit_cost
+               order_id, product_id, variant_id, product_name, size, qty, unit_price, unit_cost, is_gift
              ) VALUES (
                (SELECT id FROM orders WHERE order_no = ?),
                ?,
@@ -295,7 +310,8 @@ export async function POST(req: Request) {
                  WHERE pv.id = ? AND pv.product_id = ? AND p.active = 1 AND p.price = ?),
                (SELECT p.cost_price FROM products p
                   JOIN product_variants pv ON pv.product_id = p.id
-                 WHERE pv.id = ? AND pv.product_id = ? AND p.active = 1)
+                 WHERE pv.id = ? AND pv.product_id = ? AND p.active = 1),
+               ?
              )`
           )
           .bind(
@@ -313,7 +329,8 @@ export async function POST(req: Request) {
             it.productId,
             it.unitPrice,
             it.variantId,
-            it.productId
+            it.productId,
+            it.isGift ? 1 : 0
           )
       );
     }
@@ -361,6 +378,7 @@ export async function POST(req: Request) {
       sub: subtotal,
       delivery: deliveryFee,
       total,
+      giftRibbon: effectiveGiftRibbon,
       giftNote: input.giftNote,
       date: createdDate,
       items: resolvedItems.map((it) => ({
@@ -369,6 +387,7 @@ export async function POST(req: Request) {
         size: it.size,
         qty: it.qty,
         price: it.unitPrice,
+        isGift: it.isGift,
       })),
     };
 

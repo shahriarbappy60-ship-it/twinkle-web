@@ -18,8 +18,16 @@ import {
   type AgeFilterId,
   type CareTopic,
 } from "@/data/care";
-import { getProductById, type Product } from "@/data/products";
+import {
+  getTotalStock,
+  getVariantStock,
+  resolveBulkAddPlan,
+  type BulkAddSkippedItem,
+  type CatalogProduct,
+} from "@/lib/catalog-utils";
+import type { LiveCatalogResult } from "@/lib/db";
 import { getAgeStage } from "@/lib/age";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { CareIcon } from "./CareIcon";
 import { Price } from "@/components/ui/price";
@@ -35,10 +43,30 @@ function stageToFilter(stage: number | "invalid" | null): AgeFilterId {
   return "all";
 }
 
-function filterProductsByAge(ids: number[], age: AgeFilterId): Product[] {
+function resolveCareExactStage(age: AgeFilterId, dob: string): number | null {
+  if (age === "0") return 0;
+  if (age === "1") return 1;
+  if (age === "2") return 2;
+  if (age === "5") return 5;
+  if (age === "3") {
+    const dobStage = dob ? getAgeStage(dob) : null;
+    if (typeof dobStage === "number" && (dobStage === 3 || dobStage === 4)) {
+      return dobStage;
+    }
+    return null; // 1-3 y spans both 1-2 y and 2-3 y; avoid guessing a size
+  }
+  return null;
+}
+
+function filterProductsByAge(
+  catalogProducts: CatalogProduct[],
+  ids: number[],
+  age: AgeFilterId
+): CatalogProduct[] {
+  const map = new Map(catalogProducts.map((p) => [p.id, p]));
   const all = ids
-    .map(getProductById)
-    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+    .map((id) => map.get(id))
+    .filter((p): p is CatalogProduct => Boolean(p));
   if (age === "all") return all;
   const ageNum = Number(age);
   const filtered = all.filter((p) =>
@@ -53,21 +81,35 @@ export function CareDetailClient({
   topic,
   prevTopic,
   nextTopic,
+  initialCatalog,
 }: {
   topic: CareTopic;
   prevTopic: CareTopic | null;
   nextTopic: CareTopic | null;
+  initialCatalog: LiveCatalogResult;
 }) {
   const searchParams = useSearchParams();
   const dob = useTwinkleStore((s) => s.dob);
   const addToCart = useTwinkleStore((s) => s.addToCart);
+  const addResolvedBulkItems = useTwinkleStore((s) => s.addResolvedBulkItems);
   const showToast = useTwinkleStore((s) => s.showToast);
   const careTicks = useTwinkleStore((s) => s.careTicks);
   const toggleCareStep = useTwinkleStore((s) => s.toggleCareStep);
   const resetCareSteps = useTwinkleStore((s) => s.resetCareSteps);
 
+  const catalogProducts = useCatalogStore((s) => s.products);
+  const catalogLoaded = useCatalogStore((s) => s.loaded);
+  const catalogError = useCatalogStore((s) => s.error);
+  const refreshCatalog = useCatalogStore((s) => s.refresh);
+
   const [mounted, setMounted] = useState(false);
   const [age, setAge] = useState<AgeFilterId>("all");
+  const [pickedSizes, setPickedSizes] = useState<Record<number, string>>({});
+  const [openPickerId, setOpenPickerId] = useState<number | null>(null);
+  const [bulkReport, setBulkReport] = useState<{
+    added: number;
+    skipped: BulkAddSkippedItem[];
+  } | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -82,35 +124,56 @@ export function CareDetailClient({
     }
   }, [searchParams, dob]);
 
+  const liveAvailable = catalogLoaded || initialCatalog.ok;
+  const activeProducts = catalogLoaded
+    ? catalogProducts
+    : initialCatalog.ok
+      ? initialCatalog.products
+      : [];
+
   const doneSteps = mounted ? careTicks[topic.slug] || [] : [];
   const toggleStep = (idx: number) => toggleCareStep(topic.slug, idx);
 
-  const matchedProducts = filterProductsByAge(topic.productIds, age);
+  const matchedProducts = liveAvailable
+    ? filterProductsByAge(activeProducts, topic.productIds, age)
+    : [];
   const pct = Math.round((doneSteps.length / topic.steps.length) * 100);
   const activeNote = age !== "all" ? topic.ageNotes[age] : undefined;
 
   const addBasics = () => {
-    const basics = topic.starterIds
-      .map(getProductById)
-      .filter((p): p is NonNullable<typeof p> => Boolean(p));
-    basics.forEach((p, idx) => addToCart(p.id, undefined, idx === basics.length - 1));
-    if (basics.length > 1) {
-      showToast({ message: `Added ${basics.length} basics` });
+    if (!liveAvailable) {
+      showToast({ message: "Live prices and stock unavailable" });
+      return;
     }
+    const plan = resolveBulkAddPlan(activeProducts, topic.starterIds, {
+      ageStage: resolveCareExactStage(age, dob),
+      explicitSizes: pickedSizes,
+    });
+    const added = addResolvedBulkItems(
+      plan.ready,
+      plan.ready.length > 0
+        ? plan.skipped.length > 0
+          ? `Added ${plan.ready.length} basics (${plan.skipped.length} skipped)`
+          : `Added ${plan.ready.length} basics`
+        : "No basics added — check size or stock"
+    );
+    setBulkReport({ added, skipped: plan.skipped });
   };
 
   return (
     <div className="max-w-[1120px] mx-auto px-4 md:px-6 pt-6 pb-16">
-      {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="text-xs text-mute mb-5 flex items-center gap-1.5">
-        <Link href="/" className="hover:text-ink">Home</Link>
+        <Link href="/" className="hover:text-ink">
+          Home
+        </Link>
         <span>/</span>
-        <Link href="/care" className="hover:text-ink">Care</Link>
+        <Link href="/care" className="hover:text-ink">
+          Care
+        </Link>
         <span>/</span>
         <span className="text-ink font-semibold">{topic.title}</span>
       </nav>
 
-      {/* Topic Header */}
       <header className="max-w-[680px]">
         <div className="inline-flex items-center gap-2.5 mb-3">
           <span className="w-10 h-10 rounded-2xl bg-brand-soft text-brand-cta grid place-items-center">
@@ -127,7 +190,6 @@ export function CareDetailClient({
           {topic.subtitle}
         </p>
 
-        {/* Quick facts */}
         <div className="mt-5 flex flex-wrap gap-2">
           {topic.quickFacts.map((fact) => (
             <span
@@ -139,13 +201,15 @@ export function CareDetailClient({
           ))}
         </div>
 
-        {/* Age filter */}
         <div className="mt-6 flex gap-1.5 overflow-x-auto no-scrollbar edge-fade -mx-4 px-4 sm:mx-0 sm:px-0">
           {CARE_AGE_FILTERS.map((f) => (
             <button
               key={f.id}
               type="button"
-              onClick={() => setAge(f.id)}
+              onClick={() => {
+                setAge(f.id);
+                setBulkReport(null);
+              }}
               aria-pressed={age === f.id}
               className={cn(
                 "h-9 px-3.5 rounded-full text-xs font-semibold shrink-0 border transition-colors cursor-pointer",
@@ -160,9 +224,7 @@ export function CareDetailClient({
         </div>
       </header>
 
-      {/* Main 2-column layout */}
       <div className="mt-8 grid lg:grid-cols-[1.22fr_0.78fr] gap-8 items-start">
-        {/* Left: Step-by-step + Safety */}
         <div className="space-y-6">
           {activeNote && (
             <div className="rounded-2xl bg-brand-soft border border-line px-5 py-3.5 text-sm text-ink leading-relaxed">
@@ -173,7 +235,6 @@ export function CareDetailClient({
             </div>
           )}
 
-          {/* Tickable step checklist */}
           <section className="rounded-3xl bg-surface border border-line overflow-hidden shadow-[var(--shadow-xs)]">
             <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
               <div>
@@ -246,7 +307,6 @@ export function CareDetailClient({
             </ol>
           </section>
 
-          {/* Compact Do / Avoid / Call doctor */}
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="rounded-3xl bg-surface border border-line p-5 shadow-[var(--shadow-xs)]">
               <h3 className="inline-flex items-center gap-2 font-display font-semibold text-base text-ok mb-3">
@@ -286,7 +346,6 @@ export function CareDetailClient({
           </div>
         </div>
 
-        {/* Right Sticky: Matched Twinkle Products */}
         <aside className="lg:sticky lg:top-24 rounded-3xl bg-surface border border-line p-5 shadow-[var(--shadow-sm)]">
           <div className="flex items-center justify-between gap-2 mb-4">
             <div>
@@ -305,54 +364,162 @@ export function CareDetailClient({
             </Link>
           </div>
 
-          <ul className="divide-y divide-line">
-            {matchedProducts.map((p) => (
-              <li key={p.id} className="py-3 flex items-center gap-3">
-                <Link
-                  href={`/product/${p.slug}`}
-                  className="w-14 h-14 rounded-2xl overflow-hidden bg-soft shrink-0 border border-line"
-                >
-                  <img
-                    src={p.image}
-                    alt={p.name}
-                    className="w-full h-full object-cover art-img"
-                  />
-                </Link>
-                <div className="flex-1 min-w-0">
-                  <Link
-                    href={`/product/${p.slug}`}
-                    className="text-sm font-semibold line-clamp-1 hover:text-brand-cta transition-colors"
-                  >
-                    {p.name}
-                  </Link>
-                  <Price amount={p.price} className="text-xs font-bold text-mute mt-0.5" />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToCart(p.id)}
-                  aria-label={`Add ${p.name} to bag`}
-                  className="w-10 h-10 rounded-full shrink-0 bg-soft hover:bg-brand-cta hover:text-brand-cta-ink grid place-items-center transition-colors cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" strokeWidth={2.2} />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {!liveAvailable ? (
+            <div className="rounded-2xl bg-soft p-4 text-center">
+              <p className="text-xs font-semibold text-ink">
+                {catalogError ? "Could not load live prices and stock." : "Live catalog unavailable."}
+              </p>
+              <button
+                type="button"
+                onClick={() => void refreshCatalog()}
+                className="mt-3 h-9 px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          ) : matchedProducts.length === 0 ? (
+            <p className="text-xs text-mute py-4 text-center">
+              No active items matched right now.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {matchedProducts.map((p) => {
+                const totalStock = getTotalStock(p);
+                const soldOut = totalStock <= 0;
+                const multiSize = p.sizes.length > 1;
+                const pickerOpen = openPickerId === p.id;
+                return (
+                  <li key={p.id} className="py-3">
+                    <div className="flex items-center gap-3">
+                      <Link
+                        href={`/product/${encodeURIComponent(p.slug)}`}
+                        className="w-14 h-14 rounded-2xl overflow-hidden bg-soft shrink-0 border border-line"
+                      >
+                        <img
+                          src={p.image}
+                          alt={p.name}
+                          className={cn("w-full h-full object-cover art-img", soldOut && "opacity-60")}
+                        />
+                      </Link>
+                      <div className="flex-1 min-w-0">
+                        <Link
+                          href={`/product/${encodeURIComponent(p.slug)}`}
+                          className="text-sm font-semibold line-clamp-1 hover:text-brand-cta transition-colors"
+                        >
+                          {p.name}
+                        </Link>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <Price amount={p.price} className="text-xs font-bold text-mute" />
+                          {soldOut && (
+                            <span className="text-[10.5px] font-bold uppercase text-err">
+                              Sold out
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={soldOut}
+                        onClick={() => {
+                          if (soldOut) return;
+                          if (multiSize) {
+                            setOpenPickerId(pickerOpen ? null : p.id);
+                            return;
+                          }
+                          addToCart(p.id, p.sizes[0] ?? "", false, p);
+                        }}
+                        aria-label={
+                          soldOut
+                            ? `${p.name} is sold out`
+                            : multiSize
+                              ? `Choose size for ${p.name}`
+                              : `Add ${p.name} to bag`
+                        }
+                        className="w-10 h-10 rounded-full shrink-0 bg-soft hover:bg-brand-cta hover:text-brand-cta-ink grid place-items-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Plus className="w-4 h-4" strokeWidth={2.2} />
+                      </button>
+                    </div>
+                    {pickerOpen && multiSize && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5 pl-[68px]">
+                        {p.sizes.map((sz) => {
+                          const szStock = getVariantStock(p, sz);
+                          const empty = szStock <= 0;
+                          const selected = pickedSizes[p.id] === sz;
+                          return (
+                            <button
+                              key={sz}
+                              type="button"
+                              disabled={empty}
+                              onClick={() => {
+                                setPickedSizes((prev) => ({ ...prev, [p.id]: sz }));
+                                addToCart(p.id, sz, false, p);
+                                setOpenPickerId(null);
+                              }}
+                              className={cn(
+                                "h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors",
+                                empty
+                                  ? "bg-soft/60 border-line text-mute/60 line-through cursor-not-allowed"
+                                  : selected
+                                    ? "bg-brand-cta text-brand-cta-ink border-transparent cursor-pointer"
+                                    : "bg-surface border-line-strong text-ink hover:border-brand-cta cursor-pointer"
+                              )}
+                            >
+                              {sz}
+                              {empty ? " · Sold out" : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
           <button
             type="button"
+            disabled={!liveAvailable}
             onClick={addBasics}
-            className="mt-4 w-full h-11 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer"
+            className="mt-4 w-full h-11 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             Add basics to bag
           </button>
+
+          {bulkReport && bulkReport.skipped.length > 0 && (
+            <div className="mt-3 rounded-2xl bg-soft border border-line p-3 text-xs space-y-1.5">
+              <p className="font-bold text-ink">
+                Skipped {bulkReport.skipped.length} {bulkReport.skipped.length === 1 ? "item" : "items"}:
+              </p>
+              <ul className="space-y-1 text-mute">
+                {bulkReport.skipped.map((sk) => (
+                  <li key={sk.productId} className="flex items-center justify-between gap-2">
+                    {sk.slug ? (
+                      <Link
+                        href={`/product/${encodeURIComponent(sk.slug)}`}
+                        className="font-semibold text-ink hover:text-brand-cta truncate"
+                      >
+                        {sk.name}
+                      </Link>
+                    ) : (
+                      <span className="truncate">{sk.name}</span>
+                    )}
+                    <span className="text-[11px] font-semibold text-err shrink-0">
+                      {sk.reason}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <p className="mt-3 text-[11px] text-mute text-center">
             General guidance, not medical advice.
           </p>
         </aside>
       </div>
 
-      {/* Prev / Next Navigation */}
       <nav
         aria-label="More care guides"
         className="mt-12 pt-6 border-t border-line flex items-center justify-between gap-4"
