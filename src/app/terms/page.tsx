@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { FileText, Stethoscope } from "lucide-react";
+import { DEFAULT_SETTINGS, getDB, getStoreSettings } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Terms & Conditions",
@@ -8,7 +11,13 @@ export const metadata: Metadata = {
     "Clear terms covering orders, pricing, delivery, 7-day returns, product care, and privacy for Twinkle Baby Shop in Bangladesh.",
 };
 
-const SECTIONS = [
+function buildTermsSections(settings: {
+  free_delivery_min: number;
+  delivery_fee_in: number;
+  delivery_fee_out: number;
+}) {
+  const freeMin = settings.free_delivery_min.toLocaleString("en-IN");
+  return [
   {
     id: "overview",
     title: "1. About Twinkle",
@@ -31,7 +40,7 @@ const SECTIONS = [
     title: "3. Pricing & Payment",
     body: [
       "All prices are listed in Bangladeshi Taka (৳ / BDT) and include standard product cost unless delivery fees apply.",
-      "Delivery is automatically free across Bangladesh on eligible orders of ৳3,000 or more. Below ৳3,000, delivery is ৳60 inside Dhaka and ৳120 outside Dhaka.",
+      `Delivery is automatically free across Bangladesh on eligible orders of ৳${freeMin} or more. Below ৳${freeMin}, delivery is ৳${settings.delivery_fee_in} inside Dhaka and ৳${settings.delivery_fee_out} outside Dhaka.`,
       "Currently, we accept Cash on Delivery (COD) across Bangladesh. We reserve the right to correct clear pricing typos before confirming an order.",
     ],
   },
@@ -100,9 +109,22 @@ const SECTIONS = [
       "These Terms are governed by the laws of the People’s Republic of Bangladesh, including applicable digital commerce and consumer protection guidelines.",
     ],
   },
-] as const;
+  ] as const;
+}
 
-export default function TermsPage() {
+async function loadTermsSettings() {
+  try {
+    const db = await getDB();
+    return await getStoreSettings(db);
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export default async function TermsPage() {
+  const settings = await loadTermsSettings();
+  const SECTIONS = buildTermsSections(settings);
+  const freeMin = settings.free_delivery_min.toLocaleString("en-IN");
   return (
     <div className="max-w-[920px] mx-auto px-4 md:px-6 pt-8 pb-16">
       <nav aria-label="Breadcrumb" className="text-xs text-mute mb-5 flex items-center gap-1.5">
@@ -127,8 +149,10 @@ export default function TermsPage() {
       {/* Calm key highlights strip */}
       <div className="mt-6 rounded-2xl bg-brand-soft border border-line p-4 sm:p-5 grid sm:grid-cols-3 gap-4 text-sm">
         <div>
-          <p className="font-bold text-ink">Free delivery ৳3,000+</p>
-          <p className="text-xs text-mute mt-0.5">৳60 Dhaka · ৳120 outside</p>
+          <p className="font-bold text-ink">Free delivery ৳{freeMin}+</p>
+          <p className="text-xs text-mute mt-0.5">
+            ৳{settings.delivery_fee_in} Dhaka · ৳{settings.delivery_fee_out} outside
+          </p>
         </div>
         <div>
           <p className="font-bold text-ink">7-day easy returns</p>

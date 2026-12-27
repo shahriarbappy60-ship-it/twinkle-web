@@ -222,3 +222,83 @@ export function resolveBulkAddPlan(
 
   return { ready, skipped };
 }
+
+/**
+ * Returns category-appropriate care & safety guidance instead of generic wash copy.
+ */
+export function getProductCareText(category: string, material: string): string {
+  const mat = material.trim();
+  const prefix = mat ? `${mat}. ` : "";
+  switch (category) {
+    case "Clothing":
+      return `${prefix}Gentle wash before first use. Wash with mild detergent and dry in shade.`;
+    case "Nursery":
+      return `${prefix}Wash fabrics before first use and check mattress or crib fit. Keep loose bedding out of sleep space.`;
+    case "Bath":
+      return `${prefix}Check water warmth first and rinse/air-dry items after use. Never leave a child alone in water.`;
+    case "Diapering":
+      return `${prefix}Store sealed in a cool, dry place. Check pack for baby weight range and discontinue if irritation occurs.`;
+    case "Toys":
+      return `${prefix}Wipe clean with a damp cloth before play. Inspect regularly and supervise young children.`;
+    case "Travel":
+      return `${prefix}Wipe clean with a soft damp cloth and air-dry fully. Check straps, buckles, and airflow before each outing.`;
+    default:
+      return `${prefix}Follow product packaging instructions and safety labels before use.`;
+  }
+}
+
+/**
+ * Returns rounded discount percentage (1–99) when compareAtPrice exceeds price.
+ */
+export function getDiscountPercent(
+  price: number,
+  compareAtPrice?: number | null
+): number | null {
+  if (!compareAtPrice || compareAtPrice <= price || price <= 0) return null;
+  const pct = Math.round(((compareAtPrice - price) / compareAtPrice) * 100);
+  return pct >= 1 && pct <= 99 ? pct : null;
+}
+
+export interface ChecklistSummary {
+  buyableIds: number[];
+  buyableCount: number;
+  soldOutCount: number;
+  unavailableCount: number;
+  subtotal: number;
+}
+
+/**
+ * Computes Hospital Checklist subtotal & actionable count excluding sold-out and missing items.
+ */
+export function computeChecklistSummary(
+  catalogProducts: CatalogProduct[],
+  selectedIds: number[]
+): ChecklistSummary {
+  const productMap = new Map(catalogProducts.map((p) => [p.id, p]));
+  const buyableIds: number[] = [];
+  let soldOutCount = 0;
+  let unavailableCount = 0;
+  let subtotal = 0;
+
+  for (const id of selectedIds) {
+    const product = productMap.get(id);
+    if (!product) {
+      unavailableCount += 1;
+      continue;
+    }
+    if (getTotalStock(product) <= 0) {
+      soldOutCount += 1;
+      continue;
+    }
+    buyableIds.push(id);
+    subtotal += product.price;
+  }
+
+  return {
+    buyableIds,
+    buyableCount: buyableIds.length,
+    soldOutCount,
+    unavailableCount,
+    subtotal,
+  };
+}

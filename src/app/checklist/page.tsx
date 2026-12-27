@@ -5,11 +5,11 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { HOSPITAL_GROUPS } from "@/data/content";
 import {
+  computeChecklistSummary,
   getTotalStock,
   getVariantStock,
   resolveBulkAddPlan,
   type BulkAddSkippedItem,
-  type CatalogProduct,
 } from "@/lib/catalog-utils";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
@@ -38,19 +38,18 @@ export default function ChecklistPage() {
   const allIds: number[] = HOSPITAL_GROUPS.flatMap((g) => [...g.ids]);
   const selectedIds = mounted ? ticks.filter((id) => allIds.includes(id)) : [];
   const pct = Math.round((selectedIds.length / allIds.length) * 100);
-  const sub = loaded
-    ? selectedIds
-        .map((id) => productMap.get(id))
-        .filter((p): p is CatalogProduct => Boolean(p))
-        .reduce((s, p) => s + p.price, 0)
-    : 0;
+  const summary = loaded
+    ? computeChecklistSummary(products, selectedIds)
+    : { buyableIds: [], buyableCount: 0, soldOutCount: 0, unavailableCount: 0, subtotal: 0 };
+  const sub = summary.subtotal;
+  const skippedSelectedCount = summary.soldOutCount + summary.unavailableCount;
 
   const handleBulkAdd = () => {
     if (!loaded) {
       showToast({ message: "Live prices and stock unavailable" });
       return;
     }
-    const plan = resolveBulkAddPlan(products, selectedIds, {
+    const plan = resolveBulkAddPlan(products, summary.buyableIds, {
       ageStage: 0, // Hospital bag is newborn stage (0-3 m)
       explicitSizes,
     });
@@ -66,7 +65,7 @@ export default function ChecklistPage() {
   };
 
   return (
-    <div className="max-w-[740px] mx-auto px-4 md:px-6 pt-8 pb-24 md:pb-12">
+    <div className="max-w-[740px] mx-auto px-4 md:px-6 pt-8 pb-36 md:pb-12">
       <h1 className="font-display font-semibold text-3xl md:text-4xl">
         Hospital Checklist
       </h1>
@@ -261,20 +260,23 @@ export default function ChecklistPage() {
             </div>
           )}
 
-          <div className="sticky bottom-[calc(74px+env(safe-area-inset-bottom,0px))] md:bottom-5 mt-8 rounded-3xl bg-surface border border-line-strong shadow-[var(--shadow-lg)] p-4 flex items-center justify-between gap-4">
-            <div>
+          <div className="fixed left-3 right-3 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] md:static md:mt-8 z-30 rounded-3xl bg-surface border border-line-strong shadow-[var(--shadow-lg)] p-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
               <Price amount={sub} className="text-lg font-bold" />
-              <p className="text-xs text-mute">
+              <p className="text-xs text-mute truncate">
                 {sub >= freeDeliveryMin ? "Free delivery" : "Below free threshold"}
+                {skippedSelectedCount > 0
+                  ? ` · ${skippedSelectedCount} unavailable excluded`
+                  : ""}
               </p>
             </div>
             <button
               type="button"
-              disabled={selectedIds.length === 0}
+              disabled={summary.buyableCount === 0}
               onClick={handleBulkAdd}
-              className="h-11 px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold disabled:opacity-40 cursor-pointer"
+              className="h-11 px-5 sm:px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold disabled:opacity-40 cursor-pointer shrink-0 whitespace-nowrap"
             >
-              Add {selectedIds.length} items
+              Add {summary.buyableCount} {summary.buyableCount === 1 ? "item" : "items"}
             </button>
           </div>
         </>

@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Heart } from "lucide-react";
 import type { CatalogProduct } from "@/lib/catalog-utils";
-import { getTotalStock, getVariantStock } from "@/lib/catalog-utils";
+import {
+  getProductCareText,
+  getTotalStock,
+  getVariantStock,
+} from "@/lib/catalog-utils";
 import type { StoreSettings } from "@/lib/db";
 import { ageRangeLabel } from "@/lib/format";
 import { useCatalogStore } from "@/store/useCatalogStore";
@@ -241,7 +245,7 @@ export function ProductDetailClient({
               </button>
               {openAcc === "details" && (
                 <p className="pb-4 text-sm text-mute leading-relaxed">
-                  {liveProduct.material}. Gentle wash before first use. Dry in shade.
+                  {getProductCareText(liveProduct.category, liveProduct.material)}
                 </p>
               )}
             </div>

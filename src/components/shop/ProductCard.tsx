@@ -4,7 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Heart, Plus, X } from "lucide-react";
 import type { CatalogProduct } from "@/lib/catalog-utils";
-import { getInStockSizesCount, getTotalStock, getVariantStock } from "@/lib/catalog-utils";
+import {
+  getDiscountPercent,
+  getInStockSizesCount,
+  getTotalStock,
+  getVariantStock,
+} from "@/lib/catalog-utils";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { Price } from "@/components/ui/price";
@@ -37,6 +42,9 @@ export function ProductCard({
   const outOfStock = totalStock <= 0;
   const multiSize = liveProduct.sizes.length > 1;
   const inStockSizes = multiSize ? getInStockSizesCount(liveProduct) : 0;
+  const discountPct = !outOfStock
+    ? getDiscountPercent(liveProduct.price, liveProduct.compareAtPrice)
+    : null;
 
   const handleQuickAdd = () => {
     if (outOfStock) return;
@@ -70,6 +78,10 @@ export function ProductCard({
         {outOfStock ? (
           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-ink/80 text-white text-[10.5px] font-bold uppercase tracking-wide">
             Sold out
+          </span>
+        ) : discountPct ? (
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-blush-soft text-blush-ink text-[10.5px] font-bold uppercase tracking-wide">
+            -{discountPct}%
           </span>
         ) : multiSize && inStockSizes < liveProduct.sizes.length ? (
           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-surface/90 border border-line text-ink text-[10.5px] font-semibold">
@@ -152,7 +164,15 @@ export function ProductCard({
           >
             {liveProduct.name}
           </Link>
-          <Price amount={liveProduct.price} className="mt-1 text-[14.5px] font-bold text-ink" />
+          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+            <Price amount={liveProduct.price} className="text-[14.5px] font-bold text-ink" />
+            {liveProduct.compareAtPrice && liveProduct.compareAtPrice > liveProduct.price && (
+              <Price
+                amount={liveProduct.compareAtPrice}
+                className="text-xs text-mute line-through"
+              />
+            )}
+          </div>
         </div>
 
         <button

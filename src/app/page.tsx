@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, Gift, RefreshCw, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Gift, RefreshCw, ShieldCheck, Truck } from "lucide-react";
 import { CATEGORIES } from "@/data/products";
 import { CARE_TOPICS } from "@/data/care";
 import { CareIcon } from "@/components/care/CareIcon";
@@ -20,12 +20,24 @@ export default async function HomePage() {
   const settings = catalog.settings;
 
   const favorites = liveProducts.filter((p) => p.featured).slice(0, 4);
-  const floatItem = liveProducts.find((p) => p.id === 1) ?? favorites[0];
-  const giftStack = [
-    liveProducts.find((p) => p.id === 9),
-    liveProducts.find((p) => p.id === 1),
-    liveProducts.find((p) => p.id === 10),
-  ].filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const floatItem =
+    favorites[0] ?? liveProducts.find((p) => p.id === 1) ?? liveProducts[0];
+
+  const giftStackCandidates: typeof liveProducts = [];
+  for (const p of [...favorites, ...liveProducts]) {
+    if (giftStackCandidates.length >= 3) break;
+    if (p.price < 3000 && !giftStackCandidates.some((x) => x.id === p.id)) {
+      giftStackCandidates.push(p);
+    }
+  }
+  const giftStack = giftStackCandidates;
+
+  const liveCategoryCovers = new Map<string, string>();
+  for (const p of liveProducts) {
+    if (!liveCategoryCovers.has(p.category) && p.image) {
+      liveCategoryCovers.set(p.category, p.image);
+    }
+  }
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 md:px-6 pb-8">
@@ -77,21 +89,6 @@ export default async function HomePage() {
                 <Gift className="w-4 h-4 text-brand-cta shrink-0" />
                 Gift box
               </Link>
-            </div>
-
-            <div className="mt-4 md:mt-6 flex items-center justify-center md:justify-start flex-wrap gap-x-3.5 md:gap-x-5 gap-y-1.5 text-[11.5px] md:text-[13px] font-medium text-ink-soft">
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                Cotton-first
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                COD
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                <span>Free <Price amount={settings.free_delivery_min} />+</span>
-              </span>
             </div>
           </div>
 
@@ -215,7 +212,7 @@ export default async function HomePage() {
             >
               <div className="aspect-[4/4.3] rounded-[999px_999px_18px_18px] overflow-hidden bg-soft border border-line transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-sm)]">
                 <img
-                  src={cat.cover}
+                  src={liveCategoryCovers.get(cat.name) ?? cat.cover}
                   alt={cat.name}
                   loading="lazy"
                   className="w-full h-full object-cover art-img transition-transform duration-500 group-hover:scale-105"
