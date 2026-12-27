@@ -52,7 +52,8 @@ export const productInputSchema = z
     category: z.enum(CATEGORY_VALUES),
     price: z.coerce.number().int().min(1, "Price must be at least ৳1").max(500000),
     compareAtPrice: z
-      .union([z.coerce.number().int().min(1).max(500000), z.literal(""), z.null(), z.undefined()])
+      .union([z.coerce.number().int().min(1).max(500000), z.literal(""), z.null()])
+      .optional()
       .transform((v) => (typeof v === "number" && Number.isFinite(v) ? v : null)),
     stock: z.coerce.number().int().min(0, "Stock cannot be negative").max(100000),
     minAge: z.coerce.number().int().min(0).max(5),
