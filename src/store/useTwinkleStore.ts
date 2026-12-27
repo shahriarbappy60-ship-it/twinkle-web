@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { getProductById, type RibbonId } from "@/data/products";
-import { getLiveProductById } from "./useCatalogStore";
+import { getLiveProductById, getVariantStock } from "./useCatalogStore";
 
 export interface CartEntry {
   key: string;
@@ -14,9 +14,13 @@ export interface CartEntry {
 
 export interface OrderRecord {
   no: string;
+  accessToken?: string;
+  status?: string;
+  paymentStatus?: string;
+  returnStatus?: string;
   phone: string;
   name: string;
-  addr: string;
+  addr?: string;
   area: "in" | "out";
   pay: string;
   sub: number;
@@ -128,21 +132,31 @@ export const useTwinkleStore = create<TwinkleState>()(
       addToCart: (id, size, openDrawer = false) => {
         const p = getLiveProductById(id);
         if (!p) return;
-        if (typeof p.stock === "number" && p.stock <= 0) {
-          get().showToast({ message: `${p.name} is out of stock` });
+
+        let chosenSize = size ?? "";
+        if (!chosenSize && p.sizes.length > 0) {
+          const inStockVariant = p.variants?.find((v) => v.stock > 0 && v.size);
+          chosenSize = inStockVariant?.size ?? p.sizes[0] ?? "";
+        }
+
+        const available = getVariantStock(p, chosenSize);
+        if (available <= 0) {
+          const label = chosenSize ? `${p.name} (${chosenSize})` : p.name;
+          get().showToast({ message: `${label} is out of stock` });
           return;
         }
-        const chosenSize = size || p.sizes[0] || "";
+
         const key = makeCartKey(id, chosenSize);
         const cur = get().cart[key] || 0;
         if (cur >= 10) {
           get().showToast({ message: "Maximum 10 per item" });
           return;
         }
-        if (typeof p.stock === "number" && cur >= p.stock) {
-          get().showToast({ message: `Only ${p.stock} left in stock` });
+        if (cur >= available) {
+          get().showToast({ message: `Only ${available} left in stock` });
           return;
         }
+
         set((s) => ({
           cart: { ...s.cart, [key]: cur + 1 },
           ...(openDrawer ? { drawerOpen: true, searchOpen: false } : {}),
@@ -162,6 +176,19 @@ export const useTwinkleStore = create<TwinkleState>()(
           get().showToast({ message: "Maximum 10 per item" });
           return;
         }
+        const { id, size } = parseCartKey(key);
+        const p = getLiveProductById(id);
+        if (p) {
+          const available = getVariantStock(p, size);
+          if (available <= 0) {
+            get().showToast({ message: `${p.name} is out of stock` });
+            return;
+          }
+          if (cur >= available) {
+            get().showToast({ message: `Only ${available} left in stock` });
+            return;
+          }
+        }
         set((s) => ({ cart: { ...s.cart, [key]: cur + 1 } }));
       },
 
@@ -169,7 +196,7 @@ export const useTwinkleStore = create<TwinkleState>()(
         const cur = get().cart[key] || 0;
         if (cur <= 0) return;
         const { id } = parseCartKey(key);
-        const p = getProductById(id);
+        const p = getLiveProductById(id);
         if (cur === 1) {
           const next = { ...get().cart };
           delete next[key];
@@ -188,7 +215,7 @@ export const useTwinkleStore = create<TwinkleState>()(
         const prevQty = get().cart[key];
         if (!prevQty) return;
         const { id } = parseCartKey(key);
-        const p = getProductById(id);
+        const p = getLiveProductById(id);
         const next = { ...get().cart };
         delete next[key];
         set({ cart: next });
@@ -200,7 +227,7 @@ export const useTwinkleStore = create<TwinkleState>()(
       },
 
       toggleWish: (id) => {
-        if (!getProductById(id)) return;
+        if (!getLiveProductById(id)) return;
         const exists = get().wish.includes(id);
         set((s) => ({
           wish: exists ? s.wish.filter((x) => x !== id) : [...s.wish, id],
@@ -229,7 +256,7 @@ export const useTwinkleStore = create<TwinkleState>()(
         if (!ids.length) return 0;
         const nextCart = { ...get().cart };
         ids.forEach((id) => {
-          const p = getProductById(id);
+          const p = getLiveProductById(id);
           if (!p) return;
           const k = makeCartKey(id, p.sizes[0] || "");
           nextCart[k] = Math.min((nextCart[k] || 0) + 1, 10);
@@ -256,7 +283,7 @@ export const useTwinkleStore = create<TwinkleState>()(
         if (!ids.length) return 0;
         const nextCart = { ...get().cart };
         ids.forEach((id) => {
-          const p = getProductById(id);
+          const p = getLiveProductById(id);
           if (!p) return;
           const k = makeCartKey(id, p.sizes[0] || "");
           nextCart[k] = Math.min((nextCart[k] || 0) + 1, 10);
@@ -329,11 +356,11 @@ export const useTwinkleStore = create<TwinkleState>()(
           for (const [k, v] of Object.entries(raw.cart)) {
             const { id } = parseCartKey(k);
             const q = Math.floor(Number(v));
-            if (getProductById(id) && q >= 1 && q <= 10) safeCart[k] = q;
+            if (Number.isInteger(id) && id > 0 && q >= 1 && q <= 10) safeCart[k] = q;
           }
         }
         const safeWish = Array.isArray(raw.wish)
-          ? [...new Set(raw.wish.map(Number).filter((id) => Boolean(getProductById(id))))]
+          ? [...new Set(raw.wish.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
           : current.wish;
         const safeOrders = Array.isArray(raw.orders)
           ? raw.orders.filter(
@@ -361,7 +388,7 @@ export const useTwinkleStore = create<TwinkleState>()(
                   ? rawGift.age
                   : null,
               ids: Array.isArray(rawGift.ids)
-                ? [...new Set(rawGift.ids.map(Number).filter((id) => Boolean(getProductById(id))))].slice(0, 4)
+                ? [...new Set(rawGift.ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))].slice(0, 4)
                 : [],
               ribbon: ["indigo", "periwinkle", "blush", "cloud"].includes(String(rawGift.ribbon))
                 ? (rawGift.ribbon as RibbonId)

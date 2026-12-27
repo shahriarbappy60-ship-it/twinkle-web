@@ -4,27 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, Search, X } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Price } from "@/components/ui/price";
-import { ORDER_STATUS_VALUES, type OrderStatus } from "@/lib/cms-validation";
+import {
+  ALLOWED_RETURN_TRANSITIONS,
+  ALLOWED_STATUS_TRANSITIONS,
+  ORDER_STATUS_VALUES,
+  PAYMENT_STATUS_VALUES,
+  RETURN_STATUS_VALUES,
+  type OrderStatus,
+  type PaymentStatus,
+  type ReturnStatus,
+} from "@/lib/cms-validation";
+import type { AdminOrderDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
-
-interface AdminOrder {
-  id: number;
-  orderNo: string;
-  status: OrderStatus;
-  name: string;
-  phone: string;
-  addr: string;
-  area: "in" | "out";
-  pay: string;
-  sub: number;
-  delivery: number;
-  total: number;
-  giftNote: string;
-  adminNote: string;
-  createdAt: string;
-  items: { productId: number | null; name: string; size: string; qty: number; price: number }[];
-  events: { status: string; note: string; at: string }[];
-}
 
 const STATUS_STYLE: Record<OrderStatus, string> = {
   pending: "bg-brand-soft text-brand-cta",
@@ -35,12 +26,20 @@ const STATUS_STYLE: Record<OrderStatus, string> = {
   cancelled: "bg-err/10 text-err",
 };
 
+const RETURN_LABELS: Record<ReturnStatus, string> = {
+  none: "None",
+  requested: "Requested",
+  received_sellable: "Received (Sellable · Restock)",
+  received_damaged: "Received (Damaged · No restock)",
+  rejected: "Rejected",
+};
+
 export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [orders, setOrders] = useState<AdminOrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<AdminOrder | null>(null);
+  const [selected, setSelected] = useState<AdminOrderDTO | null>(null);
   const [adminNote, setAdminNote] = useState("");
   const [feedback, setFeedback] = useState("");
 
@@ -54,8 +53,10 @@ export default function AdminOrdersPage() {
         cache: "no-store",
       });
       if (!res.ok) throw new Error("Failed");
-      const data = (await res.json()) as { orders?: AdminOrder[] };
-      setOrders(data.orders ?? []);
+      const data = (await res.json()) as { orders?: AdminOrderDTO[] };
+      const nextOrders = data.orders ?? [];
+      setOrders(nextOrders);
+      setSelected((prev) => (prev ? nextOrders.find((o) => o.id === prev.id) ?? null : null));
     } catch {
       setFeedback("Could not load orders.");
     } finally {
@@ -70,33 +71,34 @@ export default function AdminOrdersPage() {
 
   const flash = (msg: string) => {
     setFeedback(msg);
-    setTimeout(() => setFeedback(""), 2400);
+    setTimeout(() => setFeedback(""), 2600);
   };
 
-  const updateOrder = async (order: AdminOrder, nextStatus?: OrderStatus, note?: string) => {
+  const patchOrder = async (
+    order: AdminOrderDTO,
+    payload: {
+      status?: OrderStatus;
+      paymentStatus?: PaymentStatus;
+      returnStatus?: ReturnStatus;
+      adminNote?: string;
+    }
+  ) => {
     const res = await fetch(`/api/admin/orders/${order.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(nextStatus ? { status: nextStatus } : {}),
-        ...(note !== undefined ? { adminNote: note } : {}),
-      }),
+      body: JSON.stringify(payload),
     });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      flash("Could not update order");
+      flash(data.error || "Could not update order");
       return;
     }
     flash(`Order TW-${order.orderNo} updated`);
     await loadOrders();
-    setSelected((prev) =>
-      prev && prev.id === order.id
-        ? { ...prev, status: nextStatus ?? prev.status, adminNote: note ?? prev.adminNote }
-        : prev
-    );
   };
 
   return (
-    <AdminShell title="Orders" subtitle="Review customer orders and update tracking status">
+    <AdminShell title="Orders" subtitle="Review orders, transitions, payments, and returns">
       {feedback && (
         <div className="rounded-2xl bg-brand-soft text-brand-cta px-4 py-2.5 text-xs font-semibold">
           {feedback}
@@ -144,7 +146,7 @@ export default function AdminOrdersPage() {
                 <tr>
                   <th className="text-left px-4 py-3 font-bold">Order</th>
                   <th className="text-left px-3 py-3 font-bold">Customer</th>
-                  <th className="text-left px-3 py-3 font-bold">Items</th>
+                  <th className="text-left px-3 py-3 font-bold">Items &amp; Pay</th>
                   <th className="text-left px-3 py-3 font-bold">Total</th>
                   <th className="text-left px-3 py-3 font-bold">Status</th>
                   <th className="text-right px-4 py-3 font-bold">Action</th>
@@ -167,20 +169,27 @@ export default function AdminOrdersPage() {
                       <p className="text-xs text-mute tabular-nums">{o.phone}</p>
                     </td>
                     <td className="px-3 py-3 text-xs text-mute whitespace-nowrap">
-                      {o.items.reduce((s, it) => s + it.qty, 0)} items · {o.pay}
+                      {o.items.reduce((s, it) => s + it.qty, 0)} items &middot; {o.pay} ({o.paymentStatus})
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
                       <Price amount={o.total} className="font-bold" />
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
-                      <span
-                        className={cn(
-                          "px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide",
-                          STATUS_STYLE[o.status]
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide",
+                            STATUS_STYLE[o.status]
+                          )}
+                        >
+                          {o.status}
+                        </span>
+                        {o.returnStatus !== "none" && (
+                          <span className="px-2 py-0.5 rounded-full bg-soft text-[10px] font-semibold text-mute">
+                            ret:{o.returnStatus}
+                          </span>
                         )}
-                      >
-                        {o.status}
-                      </span>
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button
@@ -210,7 +219,10 @@ export default function AdminOrdersPage() {
                 <h2 className="font-display font-semibold text-xl tabular-nums">
                   TW-{selected.orderNo}
                 </h2>
-                <p className="text-xs text-mute">{selected.pay}</p>
+                <p className="text-xs text-mute">
+                  {selected.pay} &middot; {selected.paymentStatus}
+                  {selected.restocked ? " · Restocked" : ""}
+                </p>
               </div>
               <button
                 type="button"
@@ -245,25 +257,81 @@ export default function AdminOrdersPage() {
 
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-mute mb-2">
-                  Update status
+                  Order status (step-by-step)
                 </p>
                 <div className="grid grid-cols-3 gap-2">
-                  {ORDER_STATUS_VALUES.map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => updateOrder(selected, st)}
-                      className={cn(
-                        "h-9 rounded-xl text-xs font-bold capitalize border cursor-pointer transition-colors",
-                        selected.status === st
-                          ? "bg-brand-cta text-brand-cta-ink border-brand-cta"
-                          : "bg-soft border-line text-mute hover:text-ink"
-                      )}
-                    >
-                      {st}
-                    </button>
-                  ))}
+                  {ORDER_STATUS_VALUES.map((st) => {
+                    const isCurrent = selected.status === st;
+                    const allowedNext = ALLOWED_STATUS_TRANSITIONS[selected.status].includes(st);
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={!allowedNext}
+                        onClick={() => patchOrder(selected, { status: st })}
+                        className={cn(
+                          "h-9 rounded-xl text-xs font-bold capitalize border transition-colors",
+                          isCurrent
+                            ? "bg-brand-cta text-brand-cta-ink border-brand-cta"
+                            : allowedNext
+                              ? "bg-soft border-line text-ink hover:border-brand-cta cursor-pointer"
+                              : "bg-soft/40 border-line/50 text-mute/40 cursor-not-allowed"
+                        )}
+                      >
+                        {st}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="ord-pay-st" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1.5">
+                    Payment status
+                  </label>
+                  <select
+                    id="ord-pay-st"
+                    value={selected.paymentStatus}
+                    onChange={(e) =>
+                      patchOrder(selected, { paymentStatus: e.target.value as PaymentStatus })
+                    }
+                    className="w-full h-10 px-3 rounded-xl bg-soft border border-line text-xs font-semibold capitalize outline-none focus:border-brand-cta"
+                  >
+                    {PAYMENT_STATUS_VALUES.map((ps) => (
+                      <option key={ps} value={ps}>
+                        {ps}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {(selected.status === "shipped" || selected.status === "delivered") && (
+                  <div>
+                    <label htmlFor="ord-ret-st" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1.5">
+                      Return status
+                    </label>
+                    <select
+                      id="ord-ret-st"
+                      value={selected.returnStatus}
+                      onChange={(e) =>
+                        patchOrder(selected, { returnStatus: e.target.value as ReturnStatus })
+                      }
+                      className="w-full h-10 px-3 rounded-xl bg-soft border border-line text-xs font-semibold outline-none focus:border-brand-cta"
+                    >
+                      {RETURN_STATUS_VALUES.map((rs) => {
+                        const enabled =
+                          rs === selected.returnStatus ||
+                          ALLOWED_RETURN_TRANSITIONS[selected.returnStatus].includes(rs);
+                        return (
+                          <option key={rs} value={rs} disabled={!enabled}>
+                            {RETURN_LABELS[rs]}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-2xl bg-surface border border-line p-4">
@@ -274,7 +342,12 @@ export default function AdminOrdersPage() {
                   {selected.items.map((it, idx) => (
                     <li key={idx} className="flex justify-between gap-2">
                       <span className="truncate">
-                        {it.qty}× {it.name} {it.size ? `(${it.size})` : ""}
+                        {it.qty}&times; {it.name} {it.size ? `(${it.size})` : ""}
+                        {it.unitCost > 0 && (
+                          <span className="ml-1.5 text-[11px] text-mute tabular-nums">
+                            [cost ৳{it.unitCost}]
+                          </span>
+                        )}
                       </span>
                       <Price amount={it.price * it.qty} className="font-semibold shrink-0" />
                     </li>
@@ -315,7 +388,7 @@ export default function AdminOrdersPage() {
                 />
                 <button
                   type="button"
-                  onClick={() => updateOrder(selected, undefined, adminNote)}
+                  onClick={() => patchOrder(selected, { adminNote })}
                   className="h-9 px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer"
                 >
                   Save note

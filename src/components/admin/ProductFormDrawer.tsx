@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Link2, Loader2, X } from "lucide-react";
+import { ImagePlus, Link2, Loader2, Plus, Trash2, X } from "lucide-react";
 import type { CategoryName } from "@/data/products";
 import { CATEGORY_VALUES, slugifyProduct } from "@/lib/cms-validation";
-import type { ProductDTO } from "@/lib/db";
+import type { AdminProductDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
 
 const AGE_LABELS = ["0–3 m", "3–6 m", "6–12 m", "1–2 y", "2–3 y", "3–5 y"];
+
+interface VariantRowDraft {
+  size: string;
+  sku: string;
+  stock: string;
+}
 
 async function compressImage(file: File): Promise<File> {
   if (!file.type.startsWith("image/")) {
@@ -33,7 +39,6 @@ async function compressImage(file: File): Promise<File> {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Image compression unavailable");
 
-    // Soft white backdrop for transparent PNGs converted to JPEG
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
@@ -69,9 +74,9 @@ export function ProductFormDrawer({
   onSaved,
 }: {
   open: boolean;
-  product: ProductDTO | null;
+  product: AdminProductDTO | null;
   onClose: () => void;
-  onSaved: (saved: ProductDTO) => void;
+  onSaved: (saved: AdminProductDTO) => void;
 }) {
   const isEdit = Boolean(product);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -82,11 +87,12 @@ export function ProductFormDrawer({
   const [category, setCategory] = useState<CategoryName>("Clothing");
   const [price, setPrice] = useState("");
   const [compareAtPrice, setCompareAtPrice] = useState("");
+  const [costPrice, setCostPrice] = useState("0");
   const [stock, setStock] = useState("20");
+  const [variantRows, setVariantRows] = useState<VariantRowDraft[]>([]);
   const [minAge, setMinAge] = useState(0);
   const [maxAge, setMaxAge] = useState(2);
   const [material, setMaterial] = useState("");
-  const [sizesText, setSizesText] = useState("");
   const [description, setDescription] = useState("");
   const [image, setImage] = useState("/products/p1.jpg");
   const [showUrlInput, setShowUrlInput] = useState(false);
@@ -111,11 +117,19 @@ export function ProductFormDrawer({
       setCategory(product.category);
       setPrice(String(product.price));
       setCompareAtPrice(product.compareAtPrice ? String(product.compareAtPrice) : "");
+      setCostPrice(String(product.costPrice ?? 0));
       setStock(String(product.stock));
+      const sizedVariants = (product.variants ?? []).filter((v) => v.size.trim().length > 0);
+      setVariantRows(
+        sizedVariants.map((v) => ({
+          size: v.size,
+          sku: v.sku ?? "",
+          stock: String(v.stock),
+        }))
+      );
       setMinAge(product.minAge);
       setMaxAge(product.maxAge);
       setMaterial(product.material);
-      setSizesText(product.sizes.join(", "));
       setDescription(product.description);
       setImage(product.image);
       setFeatured(Boolean(product.featured));
@@ -127,11 +141,12 @@ export function ProductFormDrawer({
       setCategory("Clothing");
       setPrice("");
       setCompareAtPrice("");
+      setCostPrice("0");
       setStock("20");
+      setVariantRows([]);
       setMinAge(0);
       setMaxAge(2);
       setMaterial("100% combed cotton");
-      setSizesText("");
       setDescription("");
       setImage("/products/p1.jpg");
       setFeatured(false);
@@ -140,6 +155,11 @@ export function ProductFormDrawer({
   }, [open, product]);
 
   if (!open) return null;
+
+  const hasSizedVariants = variantRows.length > 0;
+  const computedTotalStock = hasSizedVariants
+    ? variantRows.reduce((sum, v) => sum + Math.max(0, Math.floor(Number(v.stock) || 0)), 0)
+    : Math.max(0, Math.floor(Number(stock) || 0));
 
   const handleFileSelected = async (file: File | null | undefined) => {
     if (!file) return;
@@ -183,10 +203,13 @@ export function ProductFormDrawer({
     setError("");
     setSaving(true);
     try {
-      const sizes = sizesText
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const cleanedVariants = variantRows
+        .map((v) => ({
+          size: v.size.trim(),
+          sku: v.sku.trim(),
+          stock: Number(v.stock || 0),
+        }))
+        .filter((v) => v.size.length > 0);
 
       const payload = {
         name: name.trim(),
@@ -194,11 +217,13 @@ export function ProductFormDrawer({
         category,
         price: Number(price),
         compareAtPrice: compareAtPrice.trim() ? Number(compareAtPrice) : null,
-        stock: Number(stock),
+        costPrice: Number(costPrice || 0),
+        stock: cleanedVariants.length > 0 ? computedTotalStock : Number(stock || 0),
         minAge,
         maxAge,
         material: material.trim(),
-        sizes,
+        sizes: cleanedVariants.map((v) => v.size),
+        variants: cleanedVariants,
         description: description.trim(),
         image: image.trim(),
         featured,
@@ -214,7 +239,7 @@ export function ProductFormDrawer({
         }
       );
       const data = (await res.json().catch(() => ({}))) as {
-        product?: ProductDTO;
+        product?: AdminProductDTO;
         error?: string;
       };
       if (!res.ok || !data.product) {
@@ -443,19 +468,109 @@ export function ProductFormDrawer({
               />
             </div>
             <div>
-              <label htmlFor="pf-stock" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
-                Stock qty
+              <label htmlFor="pf-cost" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                Unit cost (৳)
               </label>
               <input
-                id="pf-stock"
+                id="pf-cost"
                 type="number"
                 min={0}
-                required
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                placeholder="0"
                 className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta tabular-nums"
               />
             </div>
+          </div>
+
+          {/* Per-Size Stock Variants */}
+          <div className="rounded-2xl bg-surface border border-line p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-mute">
+                  Inventory {hasSizedVariants ? `(Total: ${computedTotalStock})` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setVariantRows((prev) => [...prev, { size: "", sku: "", stock: "0" }])
+                }
+                className="h-7 px-2.5 rounded-full bg-brand-soft text-brand-cta text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" /> Add size
+              </button>
+            </div>
+
+            {!hasSizedVariants ? (
+              <div>
+                <label htmlFor="pf-stock" className="block text-[11px] font-semibold text-mute mb-1">
+                  Single-item stock qty (no sizes)
+                </label>
+                <input
+                  id="pf-stock"
+                  type="number"
+                  min={0}
+                  required
+                  value={stock}
+                  onChange={(e) => setStock(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-soft border border-line text-sm outline-none focus:border-brand-cta tabular-nums"
+                />
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {variantRows.map((row, idx) => (
+                  <div key={idx} className="grid grid-cols-[1fr_0.75fr_76px_32px] gap-2 items-center">
+                    <input
+                      value={row.size}
+                      onChange={(e) =>
+                        setVariantRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, size: e.target.value } : r))
+                        )
+                      }
+                      required
+                      placeholder="Size (e.g. 0–3 m)"
+                      aria-label={`Variant ${idx + 1} size`}
+                      className="h-9 px-2.5 rounded-xl bg-soft border border-line text-xs outline-none focus:border-brand-cta"
+                    />
+                    <input
+                      value={row.sku}
+                      onChange={(e) =>
+                        setVariantRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, sku: e.target.value } : r))
+                        )
+                      }
+                      placeholder="SKU (opt)"
+                      aria-label={`Variant ${idx + 1} SKU`}
+                      className="h-9 px-2.5 rounded-xl bg-soft border border-line text-xs font-mono outline-none focus:border-brand-cta"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={row.stock}
+                      onChange={(e) =>
+                        setVariantRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, stock: e.target.value } : r))
+                        )
+                      }
+                      aria-label={`Variant ${idx + 1} stock`}
+                      className="h-9 px-2 rounded-xl bg-soft border border-line text-xs tabular-nums outline-none focus:border-brand-cta"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVariantRows((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      aria-label={`Remove size ${row.size || idx + 1}`}
+                      className="w-8 h-8 rounded-full bg-soft hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
@@ -499,31 +614,17 @@ export function ProductFormDrawer({
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="pf-material" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
-                Material
-              </label>
-              <input
-                id="pf-material"
-                value={material}
-                onChange={(e) => setMaterial(e.target.value)}
-                placeholder="100% combed cotton"
-                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
-              />
-            </div>
-            <div>
-              <label htmlFor="pf-sizes" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
-                Sizes (comma separated)
-              </label>
-              <input
-                id="pf-sizes"
-                value={sizesText}
-                onChange={(e) => setSizesText(e.target.value)}
-                placeholder="0–3 m, 3–6 m, 6–12 m"
-                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
-              />
-            </div>
+          <div>
+            <label htmlFor="pf-material" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+              Material
+            </label>
+            <input
+              id="pf-material"
+              value={material}
+              onChange={(e) => setMaterial(e.target.value)}
+              placeholder="100% combed cotton"
+              className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+            />
           </div>
 
           <div>

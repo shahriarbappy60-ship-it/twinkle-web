@@ -1,6 +1,12 @@
 import { requireAdmin } from "@/lib/auth";
 import { productPatchSchema } from "@/lib/cms-validation";
-import { getDB, jsonError, mapProductRow, type ProductRow } from "@/lib/db";
+import {
+  fetchAdminVariantsByProductIds,
+  getDB,
+  jsonError,
+  mapAdminProductRow,
+  type ProductRow,
+} from "@/lib/db";
 
 export async function PATCH(
   req: Request,
@@ -50,6 +56,14 @@ export async function PATCH(
       }
     }
 
+    const existingVariantsMap = await fetchAdminVariantsByProductIds(db, [id]);
+    const existingVariants = existingVariantsMap.get(id) ?? [];
+
+    // Guard inline single-stock PATCH on multi-size products
+    if (data.stock !== undefined && data.variants === undefined && data.sizes === undefined && existingVariants.length > 1) {
+      return jsonError("Multi-size products require per-size stock updates inside the product editor.", 409);
+    }
+
     const sets: string[] = [];
     const binds: (string | number | null)[] = [];
     const push = (col: string, val: string | number | null) => {
@@ -62,11 +76,10 @@ export async function PATCH(
     if (data.category !== undefined) push("category", data.category);
     if (data.price !== undefined) push("price", data.price);
     if (data.compareAtPrice !== undefined) push("compare_at_price", data.compareAtPrice);
-    if (data.stock !== undefined) push("stock", data.stock);
+    if (data.costPrice !== undefined) push("cost_price", data.costPrice);
     if (data.minAge !== undefined) push("min_age", data.minAge);
     if (data.maxAge !== undefined) push("max_age", data.maxAge);
     if (data.material !== undefined) push("material", data.material);
-    if (data.sizes !== undefined) push("sizes_json", JSON.stringify(data.sizes));
     if (data.description !== undefined) push("description", data.description);
     if (data.image !== undefined) push("image_url", data.image);
     if (data.gallery !== undefined) push("gallery_json", JSON.stringify(data.gallery));
@@ -74,26 +87,151 @@ export async function PATCH(
     if (data.active !== undefined) push("active", data.active ? 1 : 0);
     if (data.sortOrder !== undefined) push("sort_order", data.sortOrder);
 
-    if (sets.length === 0) {
+    const variantStatements: D1PreparedStatement[] = [];
+
+    if (data.variants !== undefined) {
+      // Explicit per-size variant reconciliation (preserve matching variant IDs!)
+      const desired =
+        data.variants.length > 0
+          ? data.variants.map((v, idx) => ({
+              size: v.size.trim(),
+              sku: v.sku.trim(),
+              stock: v.stock,
+              sortOrder: idx,
+            }))
+          : [{ size: "", sku: "", stock: data.stock ?? existing.stock, sortOrder: 0 }];
+
+      const desiredSizes = new Set(desired.map((v) => v.size));
+      for (const oldVar of existingVariants) {
+        if (!desiredSizes.has(oldVar.size)) {
+          variantStatements.push(
+            db.prepare("DELETE FROM product_variants WHERE id = ?").bind(oldVar.id)
+          );
+        }
+      }
+
+      const existingBySize = new Map(existingVariants.map((v) => [v.size, v]));
+      for (const v of desired) {
+        const match = existingBySize.get(v.size);
+        if (match) {
+          variantStatements.push(
+            db
+              .prepare(
+                "UPDATE product_variants SET sku = ?, stock = ?, sort_order = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
+              )
+              .bind(v.sku, v.stock, v.sortOrder, match.id)
+          );
+        } else {
+          variantStatements.push(
+            db
+              .prepare(
+                "INSERT INTO product_variants (product_id, size, sku, stock, sort_order) VALUES (?, ?, ?, ?, ?)"
+              )
+              .bind(id, v.size, v.sku, v.stock, v.sortOrder)
+          );
+        }
+      }
+
+      const sizesJson = JSON.stringify(desired.map((v) => v.size).filter(Boolean));
+      const totalStock = desired.reduce((s, v) => s + v.stock, 0);
+      push("sizes_json", sizesJson);
+      push("stock", totalStock);
+    } else if (data.sizes !== undefined) {
+      // Sizes array changed without explicit variants: preserve existing stocks by size, 0 for newly added sizes
+      const desired =
+        data.sizes.length > 0
+          ? data.sizes.map((s, idx) => {
+              const clean = s.trim();
+              const prev = existingVariants.find((v) => v.size === clean);
+              return {
+                size: clean,
+                sku: prev?.sku ?? "",
+                stock: prev ? prev.stock : (data.sizes!.length === 1 && data.stock !== undefined ? data.stock : 0),
+                sortOrder: idx,
+              };
+            })
+          : [{ size: "", sku: "", stock: data.stock ?? existing.stock, sortOrder: 0 }];
+
+      const desiredSizes = new Set(desired.map((v) => v.size));
+      for (const oldVar of existingVariants) {
+        if (!desiredSizes.has(oldVar.size)) {
+          variantStatements.push(db.prepare("DELETE FROM product_variants WHERE id = ?").bind(oldVar.id));
+        }
+      }
+
+      const existingBySize = new Map(existingVariants.map((v) => [v.size, v]));
+      for (const v of desired) {
+        const match = existingBySize.get(v.size);
+        if (match) {
+          variantStatements.push(
+            db
+              .prepare(
+                "UPDATE product_variants SET stock = ?, sort_order = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
+              )
+              .bind(v.stock, v.sortOrder, match.id)
+          );
+        } else {
+          variantStatements.push(
+            db
+              .prepare("INSERT INTO product_variants (product_id, size, sku, stock, sort_order) VALUES (?, ?, ?, ?, ?)")
+              .bind(id, v.size, v.sku, v.stock, v.sortOrder)
+          );
+        }
+      }
+
+      const sizesJson = JSON.stringify(desired.map((v) => v.size).filter(Boolean));
+      const totalStock = desired.reduce((s, v) => s + v.stock, 0);
+      push("sizes_json", sizesJson);
+      push("stock", totalStock);
+    } else if (data.stock !== undefined) {
+      // Single-variant / size-less stock update
+      push("stock", data.stock);
+      if (existingVariants.length === 1) {
+        variantStatements.push(
+          db
+            .prepare(
+              "UPDATE product_variants SET stock = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
+            )
+            .bind(data.stock, existingVariants[0].id)
+        );
+      } else if (existingVariants.length === 0) {
+        variantStatements.push(
+          db
+            .prepare("INSERT INTO product_variants (product_id, size, stock, sort_order) VALUES (?, '', ?, 0)")
+            .bind(id, data.stock)
+        );
+      }
+    }
+
+    if (sets.length === 0 && variantStatements.length === 0) {
       return Response.json(
-        { product: mapProductRow(existing) },
+        { product: mapAdminProductRow(existing, existingVariants) },
         { headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    sets.push("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')");
-    await db
-      .prepare(`UPDATE products SET ${sets.join(", ")} WHERE id = ?`)
-      .bind(...binds, id)
-      .run();
+    const statements: D1PreparedStatement[] = [...variantStatements];
+    if (sets.length > 0) {
+      sets.push("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')");
+      statements.push(
+        db
+          .prepare(`UPDATE products SET ${sets.join(", ")} WHERE id = ?`)
+          .bind(...binds, id)
+      );
+    }
+
+    await db.batch(statements);
 
     const updated = await db
       .prepare("SELECT * FROM products WHERE id = ? LIMIT 1")
       .bind(id)
       .first<ProductRow>();
 
+    if (!updated) return jsonError("Product not found", 404);
+    const updatedVariantsMap = await fetchAdminVariantsByProductIds(db, [id]);
+
     return Response.json(
-      { product: updated ? mapProductRow(updated) : null },
+      { product: mapAdminProductRow(updated, updatedVariantsMap.get(id) ?? []) },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

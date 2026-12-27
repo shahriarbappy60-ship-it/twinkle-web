@@ -1,10 +1,13 @@
 import { trackSchema } from "@/lib/validation";
-import { getDB, jsonError } from "@/lib/db";
+import type { OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
+import { getDB, jsonError, type PublicOrderDTO } from "@/lib/db";
 
-interface OrderRow {
+interface PublicOrderTrackRow {
   id: number;
   order_no: string;
-  status: string;
+  status: OrderStatus;
+  payment_status: PaymentStatus;
+  return_status: ReturnStatus;
   customer_name: string;
   phone: string;
   area: "in" | "out";
@@ -28,13 +31,14 @@ export async function GET(req: Request) {
     }
 
     const db = await getDB();
+    // Explicitly omit admin_note, access_token, and unit_cost on public lookup
     const order = await db
       .prepare(
-        `SELECT id, order_no, status, customer_name, phone, area, payment_method, subtotal, delivery_fee, total, gift_note, created_at
+        `SELECT id, order_no, status, payment_status, return_status, customer_name, phone, area, payment_method, subtotal, delivery_fee, total, gift_note, created_at
          FROM orders WHERE order_no = ? AND phone = ? LIMIT 1`
       )
       .bind(parsed.data.orderNo, parsed.data.phone)
-      .first<OrderRow>();
+      .first<PublicOrderTrackRow>();
 
     if (!order) {
       return jsonError("No order matches those details", 404);
@@ -42,7 +46,7 @@ export async function GET(req: Request) {
 
     const [{ results: items }, { results: events }] = await Promise.all([
       db
-        .prepare("SELECT product_id, product_name, size, qty, unit_price FROM order_items WHERE order_id = ?")
+        .prepare("SELECT product_id, product_name, size, qty, unit_price FROM order_items WHERE order_id = ? ORDER BY id ASC")
         .bind(order.id)
         .all<{ product_id: number | null; product_name: string; size: string; qty: number; unit_price: number }>(),
       db
@@ -51,38 +55,40 @@ export async function GET(req: Request) {
         .all<{ status: string; note: string; created_at: string }>(),
     ]);
 
+    const dto: PublicOrderDTO = {
+      no: order.order_no,
+      status: order.status,
+      paymentStatus: order.payment_status,
+      returnStatus: order.return_status,
+      name: order.customer_name,
+      phone: order.phone,
+      area: order.area,
+      pay: order.payment_method,
+      sub: order.subtotal,
+      delivery: order.delivery_fee,
+      total: order.total,
+      giftNote: order.gift_note,
+      date: new Date(order.created_at).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }),
+      items: (items ?? []).map((it) => ({
+        id: it.product_id ?? 0,
+        name: it.product_name,
+        size: it.size,
+        qty: it.qty,
+        price: it.unit_price,
+      })),
+      events: (events ?? []).map((ev) => ({
+        status: ev.status,
+        note: ev.note,
+        at: ev.created_at,
+      })),
+    };
+
     return Response.json(
-      {
-        order: {
-          no: order.order_no,
-          status: order.status,
-          name: order.customer_name,
-          phone: order.phone,
-          area: order.area,
-          pay: order.payment_method,
-          sub: order.subtotal,
-          delivery: order.delivery_fee,
-          total: order.total,
-          giftNote: order.gift_note,
-          date: new Date(order.created_at).toLocaleDateString("en-GB", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }),
-          items: (items ?? []).map((it) => ({
-            id: it.product_id ?? 0,
-            name: it.product_name,
-            size: it.size,
-            qty: it.qty,
-            price: it.unit_price,
-          })),
-          events: (events ?? []).map((ev) => ({
-            status: ev.status,
-            note: ev.note,
-            at: ev.created_at,
-          })),
-        },
-      },
+      { order: dto },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

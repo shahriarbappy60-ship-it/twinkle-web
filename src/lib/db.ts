@@ -1,5 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { CategoryName, Product } from "@/data/products";
+import type { OrderStatus, PaymentStatus, ReturnStatus } from "./cms-validation";
 
 export interface RuntimeEnv {
   DB?: D1Database;
@@ -27,7 +28,10 @@ export async function getDB(): Promise<D1Database> {
   return env.DB;
 }
 
-export interface ProductRow {
+export const PUBLIC_PRODUCT_COLUMNS =
+  "id, slug, name, category, price, compare_at_price, stock, min_age, max_age, material, sizes_json, description, image_url, gallery_json, featured";
+
+export interface PublicProductRow {
   id: number;
   slug: string;
   name: string;
@@ -43,20 +47,118 @@ export interface ProductRow {
   image_url: string;
   gallery_json: string;
   featured: number;
+}
+
+export interface ProductRow extends PublicProductRow {
+  cost_price: number;
   active: number;
   sort_order: number;
   created_at: string;
   updated_at: string;
 }
 
-export interface ProductDTO extends Product {
+export interface PublicVariantRow {
+  id: number;
+  product_id: number;
+  size: string;
+  stock: number;
+}
+
+export interface AdminVariantRow extends PublicVariantRow {
+  sku: string;
+  sort_order: number;
+}
+
+export interface PublicVariantDTO {
+  id: number;
+  size: string;
+  stock: number;
+}
+
+export interface AdminVariantDTO extends PublicVariantDTO {
+  sku: string;
+  sortOrder: number;
+}
+
+/** Public-facing product DTO — strictly excludes costPrice, sku, and internal flags. */
+export interface PublicProductDTO extends Product {
   stock: number;
   compareAtPrice: number | null;
   gallery: string[];
+  variants: PublicVariantDTO[];
+}
+
+/** Admin-facing product DTO — includes costPrice, sku, active, sortOrder, timestamps. */
+export interface AdminProductDTO extends PublicProductDTO {
+  costPrice: number;
+  variants: AdminVariantDTO[];
   active: boolean;
   sortOrder: number;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface PublicOrderItemDTO {
+  id: number;
+  name: string;
+  size: string;
+  qty: number;
+  price: number;
+}
+
+/** Public-facing order DTO — strictly excludes adminNote, restocked, and item unitCost. */
+export interface PublicOrderDTO {
+  no: string;
+  accessToken?: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  returnStatus: ReturnStatus;
+  name: string;
+  phone: string;
+  addr?: string;
+  area: "in" | "out";
+  pay: string;
+  sub: number;
+  delivery: number;
+  total: number;
+  giftNote: string;
+  date: string;
+  items: PublicOrderItemDTO[];
+  events?: { status: string; note: string; at: string }[];
+}
+
+export interface AdminOrderItemDTO {
+  productId: number | null;
+  variantId: number | null;
+  name: string;
+  size: string;
+  qty: number;
+  price: number;
+  unitCost: number;
+}
+
+export interface AdminOrderDTO {
+  id: number;
+  orderNo: string;
+  accessToken: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  returnStatus: ReturnStatus;
+  restocked: boolean;
+  name: string;
+  phone: string;
+  addr: string;
+  area: "in" | "out";
+  pay: string;
+  sub: number;
+  delivery: number;
+  total: number;
+  giftNote: string;
+  adminNote: string;
+  createdAt: string;
+  updatedAt: string;
+  items: AdminOrderItemDTO[];
+  events: { status: string; note: string; at: string }[];
 }
 
 function safeJsonStringArray(raw: string | null | undefined): string[] {
@@ -71,7 +173,69 @@ function safeJsonStringArray(raw: string | null | undefined): string[] {
   }
 }
 
-export function mapProductRow(row: ProductRow): ProductDTO {
+export async function fetchPublicVariantsByProductIds(
+  db: D1Database,
+  productIds: number[]
+): Promise<Map<number, PublicVariantDTO[]>> {
+  const map = new Map<number, PublicVariantDTO[]>();
+  if (productIds.length === 0) return map;
+
+  const placeholders = productIds.map(() => "?").join(",");
+  const { results } = await db
+    .prepare(
+      `SELECT id, product_id, size, stock FROM product_variants WHERE product_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`
+    )
+    .bind(...productIds)
+    .all<PublicVariantRow>();
+
+  for (const r of results ?? []) {
+    const list = map.get(r.product_id) ?? [];
+    list.push({ id: r.id, size: r.size, stock: r.stock });
+    map.set(r.product_id, list);
+  }
+  return map;
+}
+
+export async function fetchAdminVariantsByProductIds(
+  db: D1Database,
+  productIds: number[]
+): Promise<Map<number, AdminVariantDTO[]>> {
+  const map = new Map<number, AdminVariantDTO[]>();
+  if (productIds.length === 0) return map;
+
+  const placeholders = productIds.map(() => "?").join(",");
+  const { results } = await db
+    .prepare(
+      `SELECT id, product_id, size, sku, stock, sort_order FROM product_variants WHERE product_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`
+    )
+    .bind(...productIds)
+    .all<AdminVariantRow>();
+
+  for (const r of results ?? []) {
+    const list = map.get(r.product_id) ?? [];
+    list.push({
+      id: r.id,
+      size: r.size,
+      sku: r.sku,
+      stock: r.stock,
+      sortOrder: r.sort_order,
+    });
+    map.set(r.product_id, list);
+  }
+  return map;
+}
+
+export function mapPublicProductRow(
+  row: PublicProductRow,
+  variants: PublicVariantDTO[] = []
+): PublicProductDTO {
+  const sizesFromVariants = variants.map((v) => v.size).filter((s) => s.length > 0);
+  const sizes = variants.length > 0 ? sizesFromVariants : safeJsonStringArray(row.sizes_json);
+  const stock =
+    variants.length > 0
+      ? variants.reduce((sum, v) => sum + v.stock, 0)
+      : row.stock;
+
   return {
     id: row.id,
     slug: row.slug,
@@ -79,11 +243,44 @@ export function mapProductRow(row: ProductRow): ProductDTO {
     category: row.category,
     price: row.price,
     compareAtPrice: row.compare_at_price ?? null,
-    stock: row.stock,
+    stock,
     minAge: row.min_age,
     maxAge: row.max_age,
     material: row.material,
-    sizes: safeJsonStringArray(row.sizes_json),
+    sizes,
+    variants,
+    description: row.description,
+    image: row.image_url,
+    gallery: safeJsonStringArray(row.gallery_json),
+    featured: row.featured === 1,
+  };
+}
+
+export function mapAdminProductRow(
+  row: ProductRow,
+  variants: AdminVariantDTO[] = []
+): AdminProductDTO {
+  const sizesFromVariants = variants.map((v) => v.size).filter((s) => s.length > 0);
+  const sizes = variants.length > 0 ? sizesFromVariants : safeJsonStringArray(row.sizes_json);
+  const stock =
+    variants.length > 0
+      ? variants.reduce((sum, v) => sum + v.stock, 0)
+      : row.stock;
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    category: row.category,
+    price: row.price,
+    compareAtPrice: row.compare_at_price ?? null,
+    costPrice: row.cost_price ?? 0,
+    stock,
+    minAge: row.min_age,
+    maxAge: row.max_age,
+    material: row.material,
+    sizes,
+    variants,
     description: row.description,
     image: row.image_url,
     gallery: safeJsonStringArray(row.gallery_json),

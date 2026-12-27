@@ -1,5 +1,12 @@
-import { createOrderSchema } from "@/lib/cms-validation";
-import { getDB, getStoreSettings, jsonError, type ProductRow } from "@/lib/db";
+import { createOrderSchema, type OrderStatus, type PaymentStatus, type ReturnStatus } from "@/lib/cms-validation";
+import {
+  getDB,
+  getStoreSettings,
+  jsonError,
+  type PublicOrderDTO,
+  type PublicProductRow,
+  type PublicVariantRow,
+} from "@/lib/db";
 
 function generateOrderNo(): string {
   const arr = new Uint32Array(1);
@@ -8,7 +15,85 @@ function generateOrderNo(): string {
   return String(digits);
 }
 
+function generateAccessToken(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+interface ExistingOrderRow {
+  id: number;
+  order_no: string;
+  access_token: string | null;
+  status: OrderStatus;
+  payment_status: PaymentStatus;
+  return_status: ReturnStatus;
+  customer_name: string;
+  phone: string;
+  address: string;
+  area: "in" | "out";
+  payment_method: string;
+  subtotal: number;
+  delivery_fee: number;
+  total: number;
+  gift_note: string;
+  created_at: string;
+}
+
+async function loadPublicOrderByIdempotencyKey(
+  db: D1Database,
+  idempotencyKey: string
+): Promise<PublicOrderDTO | null> {
+  const row = await db
+    .prepare(
+      `SELECT id, order_no, access_token, status, payment_status, return_status,
+              customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_note, created_at
+       FROM orders WHERE idempotency_key = ? LIMIT 1`
+    )
+    .bind(idempotencyKey)
+    .first<ExistingOrderRow>();
+
+  if (!row) return null;
+
+  const { results: items } = await db
+    .prepare("SELECT product_id, product_name, size, qty, unit_price FROM order_items WHERE order_id = ? ORDER BY id ASC")
+    .bind(row.id)
+    .all<{ product_id: number | null; product_name: string; size: string; qty: number; unit_price: number }>();
+
+  return {
+    no: row.order_no,
+    accessToken: row.access_token ?? undefined,
+    status: row.status,
+    paymentStatus: row.payment_status,
+    returnStatus: row.return_status,
+    name: row.customer_name,
+    phone: row.phone,
+    addr: row.address,
+    area: row.area,
+    pay: row.payment_method,
+    sub: row.subtotal,
+    delivery: row.delivery_fee,
+    total: row.total,
+    giftNote: row.gift_note,
+    date: new Date(row.created_at).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }),
+    items: (items ?? []).map((it) => ({
+      id: it.product_id ?? 0,
+      name: it.product_name,
+      size: it.size,
+      qty: it.qty,
+      price: it.unit_price,
+    })),
+  };
+}
+
 export async function POST(req: Request) {
+  let db: D1Database | null = null;
+  let idempotencyKey: string | undefined;
+
   try {
     const body = await req.json().catch(() => null);
     const parsed = createOrderSchema.safeParse(body);
@@ -21,63 +106,109 @@ export async function POST(req: Request) {
     }
 
     const input = parsed.data;
-    const db = await getDB();
+    idempotencyKey = input.idempotencyKey;
+    db = await getDB();
 
-    // Consolidate quantities per productId for accurate stock check
-    const qtyByProduct = new Map<number, number>();
-    for (const item of input.items) {
-      qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + item.qty);
+    if (idempotencyKey) {
+      const existing = await loadPublicOrderByIdempotencyKey(db, idempotencyKey);
+      if (existing) {
+        return Response.json(
+          { order: existing, deduplicated: true },
+          { status: 200, headers: { "Cache-Control": "no-store" } }
+        );
+      }
     }
-    const productIds = Array.from(qtyByProduct.keys());
+
+    const productIds = Array.from(new Set(input.items.map((it) => it.productId)));
     const placeholders = productIds.map(() => "?").join(",");
 
-    const [{ results: productRows }, settings] = await Promise.all([
+    const [{ results: productRows }, { results: variantRows }, settings] = await Promise.all([
       db
-        .prepare(`SELECT id, name, price, stock, active FROM products WHERE id IN (${placeholders})`)
+        .prepare(`SELECT id, name, price, active FROM products WHERE id IN (${placeholders})`)
         .bind(...productIds)
-        .all<Pick<ProductRow, "id" | "name" | "price" | "stock" | "active">>(),
+        .all<Pick<PublicProductRow, "id" | "name" | "price"> & { active: number }>(),
+      db
+        .prepare(`SELECT id, product_id, size, stock FROM product_variants WHERE product_id IN (${placeholders})`)
+        .bind(...productIds)
+        .all<PublicVariantRow>(),
       getStoreSettings(db),
     ]);
 
-    const productMap = new Map<number, Pick<ProductRow, "id" | "name" | "price" | "stock" | "active">>();
+    const productMap = new Map<number, { id: number; name: string; price: number; active: number }>();
     for (const row of productRows ?? []) {
       productMap.set(row.id, row);
     }
 
+    const variantsByProduct = new Map<number, PublicVariantRow[]>();
+    for (const v of variantRows ?? []) {
+      const list = variantsByProduct.get(v.product_id) ?? [];
+      list.push(v);
+      variantsByProduct.set(v.product_id, list);
+    }
+
     let subtotal = 0;
+    const qtyByVariant = new Map<number, { productId: number; productName: string; size: string; stock: number; qty: number }>();
     const resolvedItems: {
       productId: number;
+      variantId: number;
       name: string;
       size: string;
       qty: number;
       unitPrice: number;
     }[] = [];
 
-    for (const [productId, totalQty] of qtyByProduct.entries()) {
-      const p = productMap.get(productId);
+    for (const item of input.items) {
+      const p = productMap.get(item.productId);
       if (!p || p.active !== 1) {
         return jsonError("One or more items are no longer available.", 409);
       }
-      if (p.stock < totalQty) {
+
+      const pVariants = variantsByProduct.get(item.productId) ?? [];
+      const reqSize = item.size.trim();
+      const matched =
+        pVariants.find((v) => v.size === reqSize) ??
+        (reqSize === "" && pVariants.length === 1 && pVariants[0].size === "" ? pVariants[0] : undefined);
+
+      if (!matched) {
         return jsonError(
-          p.stock === 0
-            ? `${p.name} is currently out of stock.`
-            : `Only ${p.stock} left for ${p.name}.`,
+          reqSize
+            ? `Selected size "${reqSize}" is unavailable for ${p.name}.`
+            : `Please select a size for ${p.name}.`,
           409
         );
       }
-    }
 
-    for (const item of input.items) {
-      const p = productMap.get(item.productId)!;
+      const prev = qtyByVariant.get(matched.id);
+      const nextQty = (prev?.qty ?? 0) + item.qty;
+      qtyByVariant.set(matched.id, {
+        productId: p.id,
+        productName: p.name,
+        size: matched.size,
+        stock: matched.stock,
+        qty: nextQty,
+      });
+
       subtotal += p.price * item.qty;
       resolvedItems.push({
         productId: p.id,
+        variantId: matched.id,
         name: p.name,
-        size: item.size,
+        size: matched.size,
         qty: item.qty,
         unitPrice: p.price,
       });
+    }
+
+    for (const vInfo of qtyByVariant.values()) {
+      if (vInfo.stock < vInfo.qty) {
+        const label = vInfo.size ? `${vInfo.productName} (${vInfo.size})` : vInfo.productName;
+        return jsonError(
+          vInfo.stock === 0
+            ? `${label} is currently out of stock.`
+            : `Only ${vInfo.stock} left for ${label}.`,
+          409
+        );
+      }
     }
 
     const deliveryFee =
@@ -89,7 +220,7 @@ export async function POST(req: Request) {
     const total = subtotal + deliveryFee;
 
     let orderNo = generateOrderNo();
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       const existing = await db
         .prepare("SELECT id FROM orders WHERE order_no = ? LIMIT 1")
         .bind(orderNo)
@@ -97,27 +228,28 @@ export async function POST(req: Request) {
       if (!existing) break;
       orderNo = generateOrderNo();
     }
+    const accessToken = generateAccessToken();
 
-    // Conditional stock decrements + order insertion inside one D1 batch
+    // Single atomic D1 batch:
+    // 1. Insert order
+    // 2. Decrement per-variant stock (CHECK stock >= 0 rolls back entire batch on shortage)
+    // 3. Insert order_items via NOT NULL subqueries verifying product active=1, variant exists, and price unchanged
+    // 4. Sync cached products.stock = SUM(product_variants.stock)
+    // 5. Insert initial order_events row
     const statements: D1PreparedStatement[] = [];
-    for (const [productId, totalQty] of qtyByProduct.entries()) {
-      statements.push(
-        db
-          .prepare(
-            "UPDATE products SET stock = stock - ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND active = 1 AND stock >= ?"
-          )
-          .bind(totalQty, productId, totalQty)
-      );
-    }
 
     statements.push(
       db
         .prepare(
-          `INSERT INTO orders (order_no, status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_note)
-           VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO orders (
+             order_no, access_token, idempotency_key, status, payment_status, return_status, restocked,
+             customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_note
+           ) VALUES (?, ?, ?, 'pending', 'unpaid', 'none', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           orderNo,
+          accessToken,
+          idempotencyKey ?? null,
           input.name,
           input.phone,
           input.addr,
@@ -130,34 +262,84 @@ export async function POST(req: Request) {
         )
     );
 
-    const results = await db.batch(statements);
-
-    // Ensure every stock decrement affected 1 row
-    for (let i = 0; i < qtyByProduct.size; i++) {
-      if ((results[i]?.meta?.changes ?? 0) !== 1) {
-        return jsonError("Stock changed during checkout. Please review your bag.", 409);
-      }
+    for (const [variantId, vInfo] of qtyByVariant.entries()) {
+      statements.push(
+        db
+          .prepare(
+            "UPDATE product_variants SET stock = stock - ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND product_id = ?"
+          )
+          .bind(vInfo.qty, variantId, vInfo.productId)
+      );
     }
 
-    const orderInsertRes = results[qtyByProduct.size];
-    const orderId = orderInsertRes?.meta?.last_row_id;
-    if (!orderId) {
-      return jsonError("Could not save order", 500);
+    for (const it of resolvedItems) {
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO order_items (
+               order_id, product_id, variant_id, product_name, size, qty, unit_price, unit_cost
+             ) VALUES (
+               (SELECT id FROM orders WHERE order_no = ?),
+               ?,
+               (SELECT pv.id FROM product_variants pv
+                  JOIN products p ON p.id = pv.product_id
+                 WHERE pv.id = ? AND pv.product_id = ? AND p.active = 1),
+               (SELECT p.name FROM products p
+                  JOIN product_variants pv ON pv.product_id = p.id
+                 WHERE pv.id = ? AND pv.product_id = ? AND p.active = 1 AND p.price = ?),
+               (SELECT pv.size FROM product_variants pv
+                 WHERE pv.id = ? AND pv.product_id = ?),
+               ?,
+               (SELECT p.price FROM products p
+                  JOIN product_variants pv ON pv.product_id = p.id
+                 WHERE pv.id = ? AND pv.product_id = ? AND p.active = 1 AND p.price = ?),
+               (SELECT p.cost_price FROM products p
+                  JOIN product_variants pv ON pv.product_id = p.id
+                 WHERE pv.id = ? AND pv.product_id = ? AND p.active = 1)
+             )`
+          )
+          .bind(
+            orderNo,
+            it.productId,
+            it.variantId,
+            it.productId,
+            it.variantId,
+            it.productId,
+            it.unitPrice,
+            it.variantId,
+            it.productId,
+            it.qty,
+            it.variantId,
+            it.productId,
+            it.unitPrice,
+            it.variantId,
+            it.productId
+          )
+      );
     }
 
-    const detailStatements: D1PreparedStatement[] = resolvedItems.map((it) =>
+    for (const pid of productIds) {
+      statements.push(
+        db
+          .prepare(
+            `UPDATE products
+             SET stock = COALESCE((SELECT SUM(pv.stock) FROM product_variants pv WHERE pv.product_id = products.id), 0),
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ?`
+          )
+          .bind(pid)
+      );
+    }
+
+    statements.push(
       db
         .prepare(
-          "INSERT INTO order_items (order_id, product_id, product_name, size, qty, unit_price) VALUES (?, ?, ?, ?, ?, ?)"
+          "INSERT INTO order_events (order_id, status, note) VALUES ((SELECT id FROM orders WHERE order_no = ?), 'pending', 'Order placed')"
         )
-        .bind(orderId, it.productId, it.name, it.size, it.qty, it.unitPrice)
+        .bind(orderNo)
     );
-    detailStatements.push(
-      db
-        .prepare("INSERT INTO order_events (order_id, status, note) VALUES (?, 'pending', 'Order placed')")
-        .bind(orderId)
-    );
-    await db.batch(detailStatements);
+
+    await db.batch(statements);
 
     const createdDate = new Date().toLocaleDateString("en-GB", {
       day: "numeric",
@@ -165,33 +347,50 @@ export async function POST(req: Request) {
       year: "numeric",
     });
 
+    const publicOrder: PublicOrderDTO = {
+      no: orderNo,
+      accessToken,
+      status: "pending",
+      paymentStatus: "unpaid",
+      returnStatus: "none",
+      name: input.name,
+      phone: input.phone,
+      addr: input.addr,
+      area: input.area,
+      pay: input.pay,
+      sub: subtotal,
+      delivery: deliveryFee,
+      total,
+      giftNote: input.giftNote,
+      date: createdDate,
+      items: resolvedItems.map((it) => ({
+        id: it.productId,
+        name: it.name,
+        size: it.size,
+        qty: it.qty,
+        price: it.unitPrice,
+      })),
+    };
+
     return Response.json(
-      {
-        order: {
-          no: orderNo,
-          status: "pending",
-          name: input.name,
-          phone: input.phone,
-          addr: input.addr,
-          area: input.area,
-          pay: input.pay,
-          sub: subtotal,
-          delivery: deliveryFee,
-          total,
-          giftNote: input.giftNote,
-          date: createdDate,
-          items: resolvedItems.map((it) => ({
-            id: it.productId,
-            name: it.name,
-            size: it.size,
-            qty: it.qty,
-            price: it.unitPrice,
-          })),
-        },
-      },
+      { order: publicOrder },
       { status: 201, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const lower = msg.toLowerCase();
+    if (db && idempotencyKey && lower.includes("unique") && lower.includes("idempotency")) {
+      const existing = await loadPublicOrderByIdempotencyKey(db, idempotencyKey).catch(() => null);
+      if (existing) {
+        return Response.json(
+          { order: existing, deduplicated: true },
+          { status: 200, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    }
+    if (lower.includes("constraint")) {
+      return jsonError("Stock or item availability changed during checkout. Please review your bag.", 409);
+    }
     console.error("POST /api/orders failed:", err);
     return jsonError("Could not place order", 500);
   }

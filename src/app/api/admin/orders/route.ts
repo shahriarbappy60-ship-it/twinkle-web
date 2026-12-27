@@ -1,10 +1,15 @@
 import { requireAdmin } from "@/lib/auth";
-import { getDB, jsonError } from "@/lib/db";
+import type { OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
+import { getDB, jsonError, type AdminOrderDTO, type AdminOrderItemDTO } from "@/lib/db";
 
 interface AdminOrderRow {
   id: number;
   order_no: string;
-  status: string;
+  access_token: string | null;
+  status: OrderStatus;
+  payment_status: PaymentStatus;
+  return_status: ReturnStatus;
+  restocked: number;
   customer_name: string;
   phone: string;
   address: string;
@@ -54,19 +59,42 @@ export async function GET(req: Request) {
     const placeholders = orderIds.map(() => "?").join(",");
     const [{ results: itemRows }, { results: eventRows }] = await Promise.all([
       db
-        .prepare(`SELECT order_id, product_id, product_name, size, qty, unit_price FROM order_items WHERE order_id IN (${placeholders})`)
+        .prepare(
+          `SELECT order_id, product_id, variant_id, product_name, size, qty, unit_price, unit_cost
+           FROM order_items WHERE order_id IN (${placeholders}) ORDER BY id ASC`
+        )
         .bind(...orderIds)
-        .all<{ order_id: number; product_id: number | null; product_name: string; size: string; qty: number; unit_price: number }>(),
+        .all<{
+          order_id: number;
+          product_id: number | null;
+          variant_id: number | null;
+          product_name: string;
+          size: string;
+          qty: number;
+          unit_price: number;
+          unit_cost: number;
+        }>(),
       db
-        .prepare(`SELECT order_id, status, note, created_at FROM order_events WHERE order_id IN (${placeholders}) ORDER BY created_at ASC, id ASC`)
+        .prepare(
+          `SELECT order_id, status, note, created_at
+           FROM order_events WHERE order_id IN (${placeholders}) ORDER BY created_at ASC, id ASC`
+        )
         .bind(...orderIds)
         .all<{ order_id: number; status: string; note: string; created_at: string }>(),
     ]);
 
-    const itemsByOrder = new Map<number, { productId: number | null; name: string; size: string; qty: number; price: number }[]>();
+    const itemsByOrder = new Map<number, AdminOrderItemDTO[]>();
     for (const it of itemRows ?? []) {
       const list = itemsByOrder.get(it.order_id) ?? [];
-      list.push({ productId: it.product_id, name: it.product_name, size: it.size, qty: it.qty, price: it.unit_price });
+      list.push({
+        productId: it.product_id,
+        variantId: it.variant_id,
+        name: it.product_name,
+        size: it.size,
+        qty: it.qty,
+        price: it.unit_price,
+        unitCost: it.unit_cost ?? 0,
+      });
       itemsByOrder.set(it.order_id, list);
     }
 
@@ -77,28 +105,32 @@ export async function GET(req: Request) {
       eventsByOrder.set(ev.order_id, list);
     }
 
+    const dtos: AdminOrderDTO[] = orders.map((o) => ({
+      id: o.id,
+      orderNo: o.order_no,
+      accessToken: o.access_token ?? "",
+      status: o.status,
+      paymentStatus: o.payment_status,
+      returnStatus: o.return_status,
+      restocked: o.restocked === 1,
+      name: o.customer_name,
+      phone: o.phone,
+      addr: o.address,
+      area: o.area,
+      pay: o.payment_method,
+      sub: o.subtotal,
+      delivery: o.delivery_fee,
+      total: o.total,
+      giftNote: o.gift_note,
+      adminNote: o.admin_note,
+      createdAt: o.created_at,
+      updatedAt: o.updated_at,
+      items: itemsByOrder.get(o.id) ?? [],
+      events: eventsByOrder.get(o.id) ?? [],
+    }));
+
     return Response.json(
-      {
-        orders: orders.map((o) => ({
-          id: o.id,
-          orderNo: o.order_no,
-          status: o.status,
-          name: o.customer_name,
-          phone: o.phone,
-          addr: o.address,
-          area: o.area,
-          pay: o.payment_method,
-          sub: o.subtotal,
-          delivery: o.delivery_fee,
-          total: o.total,
-          giftNote: o.gift_note,
-          adminNote: o.admin_note,
-          createdAt: o.created_at,
-          updatedAt: o.updated_at,
-          items: itemsByOrder.get(o.id) ?? [],
-          events: eventsByOrder.get(o.id) ?? [],
-        })),
-      },
+      { orders: dtos },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

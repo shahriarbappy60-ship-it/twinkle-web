@@ -6,17 +6,17 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { ProductFormDrawer } from "@/components/admin/ProductFormDrawer";
 import { Price } from "@/components/ui/price";
 import { CATEGORY_VALUES } from "@/lib/cms-validation";
-import type { ProductDTO } from "@/lib/db";
+import type { AdminProductDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
 
 export default function AdminProductsPage() {
-  const [products, setProducts] = useState<ProductDTO[]>([]);
+  const [products, setProducts] = useState<AdminProductDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("All");
   const [status, setStatus] = useState<"all" | "active" | "draft" | "low">("all");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editing, setEditing] = useState<ProductDTO | null>(null);
+  const [editing, setEditing] = useState<AdminProductDTO | null>(null);
   const [feedback, setFeedback] = useState("");
 
   const loadProducts = useCallback(async () => {
@@ -30,7 +30,7 @@ export default function AdminProductsPage() {
         cache: "no-store",
       });
       if (!res.ok) throw new Error("Failed");
-      const data = (await res.json()) as { products?: ProductDTO[] };
+      const data = (await res.json()) as { products?: AdminProductDTO[] };
       setProducts(data.products ?? []);
     } catch {
       setFeedback("Could not load products.");
@@ -56,7 +56,7 @@ export default function AdminProductsPage() {
       body: JSON.stringify(body),
     });
     const data = (await res.json().catch(() => ({}))) as {
-      product?: ProductDTO;
+      product?: AdminProductDTO;
       error?: string;
     };
     if (!res.ok || !data.product) {
@@ -68,7 +68,7 @@ export default function AdminProductsPage() {
     flash(label);
   };
 
-  const handleDelete = async (product: ProductDTO) => {
+  const handleDelete = async (product: AdminProductDTO) => {
     if (!confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
     const res = await fetch(`/api/admin/products/${product.id}`, { method: "DELETE" });
     if (!res.ok) {
@@ -82,7 +82,7 @@ export default function AdminProductsPage() {
   return (
     <AdminShell
       title="Products"
-      subtitle="Add, edit, toggle visibility, and manage stock live"
+      subtitle="Add, edit, toggle visibility, and manage per-size stock"
       action={
         <button
           type="button"
@@ -176,123 +176,157 @@ export default function AdminProductsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {products.map((p) => (
-                  <tr key={p.id} className="hover:bg-soft/40 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3 min-w-[200px]">
-                        <img
-                          src={p.image}
-                          alt={p.name}
-                          className="w-11 h-11 rounded-xl object-cover bg-soft shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="font-semibold truncate">{p.name}</p>
-                          <p className="text-[11px] text-mute font-mono truncate">/{p.slug}</p>
+                {products.map((p) => {
+                  const multiSize = (p.variants?.length ?? 0) > 1;
+                  return (
+                    <tr key={p.id} className="hover:bg-soft/40 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3 min-w-[200px]">
+                          <img
+                            src={p.image}
+                            alt={p.name}
+                            className="w-11 h-11 rounded-xl object-cover bg-soft shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-semibold truncate">{p.name}</p>
+                            <p className="text-[11px] text-mute font-mono truncate">/{p.slug}</p>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <span className="px-2.5 py-1 rounded-full bg-soft text-xs font-semibold">
-                        {p.category}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <Price amount={p.price} className="font-bold" />
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1 rounded-full bg-soft p-0.5">
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="px-2.5 py-1 rounded-full bg-soft text-xs font-semibold">
+                          {p.category}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <Price amount={p.price} className="font-bold block" />
+                        {p.costPrice > 0 && (
+                          <span className="text-[10.5px] text-mute tabular-nums">
+                            Cost ৳{p.costPrice}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        {multiSize ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditing(p);
+                              setDrawerOpen(true);
+                            }}
+                            className={cn(
+                              "h-7 px-2.5 rounded-full text-xs font-bold tabular-nums cursor-pointer",
+                              p.stock <= 5
+                                ? "bg-err/10 text-err"
+                                : "bg-soft text-ink hover:bg-brand-soft hover:text-brand-cta"
+                            )}
+                          >
+                            {p.stock} ({p.variants.length} sizes)
+                          </button>
+                        ) : (
+                          <div className="inline-flex items-center gap-1 rounded-full bg-soft p-0.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                quickPatch(
+                                  p.id,
+                                  { stock: Math.max(0, p.stock - 1) },
+                                  `Stock updated for ${p.name}`
+                                )
+                              }
+                              aria-label="Decrease stock"
+                              className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span
+                              className={cn(
+                                "min-w-[28px] text-center text-xs font-bold tabular-nums",
+                                p.stock <= 5 ? "text-err" : "text-ink"
+                              )}
+                            >
+                              {p.stock}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                quickPatch(
+                                  p.id,
+                                  { stock: p.stock + 1 },
+                                  `Stock updated for ${p.name}`
+                                )
+                              }
+                              aria-label="Increase stock"
+                              className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-center">
                         <button
                           type="button"
                           onClick={() =>
-                            quickPatch(p.id, { stock: Math.max(0, p.stock - 1) }, `Stock updated for ${p.name}`)
+                            quickPatch(
+                              p.id,
+                              { featured: !p.featured },
+                              p.featured ? "Removed from Featured" : "Added to Featured"
+                            )
                           }
-                          aria-label="Decrease stock"
-                          className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span
+                          aria-label="Toggle featured"
                           className={cn(
-                            "min-w-[28px] text-center text-xs font-bold tabular-nums",
-                            p.stock <= 5 ? "text-err" : "text-ink"
+                            "w-8 h-8 rounded-full inline-grid place-items-center cursor-pointer transition-colors",
+                            p.featured ? "bg-brand-soft text-brand-cta" : "bg-soft text-mute/60"
                           )}
                         >
-                          {p.stock}
-                        </span>
+                          <Star className={cn("w-4 h-4", p.featured && "fill-current")} />
+                        </button>
+                      </td>
+                      <td className="px-3 py-3 text-center">
                         <button
                           type="button"
                           onClick={() =>
-                            quickPatch(p.id, { stock: p.stock + 1 }, `Stock updated for ${p.name}`)
+                            quickPatch(
+                              p.id,
+                              { active: !p.active },
+                              p.active ? "Hidden from storefront" : "Published live"
+                            )
                           }
-                          aria-label="Increase stock"
-                          className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                          className={cn(
+                            "h-7 px-2.5 rounded-full text-[11px] font-bold cursor-pointer",
+                            p.active ? "bg-ok/10 text-ok" : "bg-soft text-mute"
+                          )}
                         >
-                          <Plus className="w-3 h-3" />
+                          {p.active ? "Live" : "Draft"}
                         </button>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          quickPatch(
-                            p.id,
-                            { featured: !p.featured },
-                            p.featured ? "Removed from Featured" : "Added to Featured"
-                          )
-                        }
-                        aria-label="Toggle featured"
-                        className={cn(
-                          "w-8 h-8 rounded-full inline-grid place-items-center cursor-pointer transition-colors",
-                          p.featured ? "bg-brand-soft text-brand-cta" : "bg-soft text-mute/60"
-                        )}
-                      >
-                        <Star className={cn("w-4 h-4", p.featured && "fill-current")} />
-                      </button>
-                    </td>
-                    <td className="px-3 py-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          quickPatch(
-                            p.id,
-                            { active: !p.active },
-                            p.active ? "Hidden from storefront" : "Published live"
-                          )
-                        }
-                        className={cn(
-                          "h-7 px-2.5 rounded-full text-[11px] font-bold cursor-pointer",
-                          p.active ? "bg-ok/10 text-ok" : "bg-soft text-mute"
-                        )}
-                      >
-                        {p.active ? "Live" : "Draft"}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditing(p);
-                            setDrawerOpen(true);
-                          }}
-                          className="w-8 h-8 rounded-full bg-soft hover:bg-brand-soft hover:text-brand-cta grid place-items-center cursor-pointer"
-                          aria-label={`Edit ${p.name}`}
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(p)}
-                          className="w-8 h-8 rounded-full bg-soft hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer"
-                          aria-label={`Delete ${p.name}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditing(p);
+                              setDrawerOpen(true);
+                            }}
+                            className="w-8 h-8 rounded-full bg-soft hover:bg-brand-soft hover:text-brand-cta grid place-items-center cursor-pointer"
+                            aria-label={`Edit ${p.name}`}
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(p)}
+                            className="w-8 h-8 rounded-full bg-soft hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer"
+                            aria-label={`Delete ${p.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

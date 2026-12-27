@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getValidCartEntries, useTwinkleStore } from "@/store/useTwinkleStore";
@@ -36,6 +36,20 @@ export default function CheckoutPage() {
   const giftNoteCart = useTwinkleStore((s) => s.giftNoteCart);
   const recordOrder = useTwinkleStore((s) => s.recordOrder);
   const settings = useCatalogStore((s) => s.settings);
+  const refreshCatalog = useCatalogStore((s) => s.refresh);
+
+  const cartSignature = useMemo(
+    () =>
+      Object.entries(cart)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, q]) => `${k}=${q}`)
+        .join("&") + `|${giftNoteCart}`,
+    [cart, giftNoteCart]
+  );
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  useEffect(() => {
+    setIdempotencyKey(crypto.randomUUID());
+  }, [cartSignature]);
 
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
@@ -83,6 +97,7 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          idempotencyKey: idempotencyKey || undefined,
           ...parsed.data,
           giftNote: giftNoteCart,
           items: items.map((it) => ({
@@ -101,6 +116,7 @@ export default function CheckoutPage() {
         return;
       }
       recordOrder(data.order);
+      void refreshCatalog();
       router.push(`/order/${data.order.no}`);
     } catch {
       setErrors({ form: "Network error. Please check your connection and try again." });

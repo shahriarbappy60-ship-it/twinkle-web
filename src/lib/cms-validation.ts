@@ -21,6 +21,63 @@ export const ORDER_STATUS_VALUES = [
 
 export type OrderStatus = (typeof ORDER_STATUS_VALUES)[number];
 
+export const PAYMENT_STATUS_VALUES = [
+  "unpaid",
+  "paid",
+  "partial",
+  "refunded",
+  "failed",
+] as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUS_VALUES)[number];
+
+export const RETURN_STATUS_VALUES = [
+  "none",
+  "requested",
+  "received_sellable",
+  "received_damaged",
+  "rejected",
+] as const;
+
+export type ReturnStatus = (typeof RETURN_STATUS_VALUES)[number];
+
+/**
+ * Strict linear status flow (no skipping):
+ * pending -> confirmed -> packed -> shipped -> delivered
+ * Cancel allowed only before shipped (pending, confirmed, packed).
+ */
+export const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  pending: ["confirmed", "cancelled"],
+  confirmed: ["packed", "cancelled"],
+  packed: ["shipped", "cancelled"],
+  shipped: ["delivered"],
+  delivered: [],
+  cancelled: [],
+};
+
+export const ALLOWED_RETURN_TRANSITIONS: Record<ReturnStatus, readonly ReturnStatus[]> = {
+  none: ["requested", "received_sellable", "received_damaged"],
+  requested: ["received_sellable", "received_damaged", "rejected"],
+  received_sellable: [],
+  received_damaged: [],
+  rejected: [],
+};
+
+export function canTransitionOrderStatus(from: OrderStatus, to: OrderStatus): boolean {
+  if (from === to) return true;
+  return ALLOWED_STATUS_TRANSITIONS[from].includes(to);
+}
+
+export function canTransitionReturnStatus(
+  orderStatus: OrderStatus,
+  from: ReturnStatus,
+  to: ReturnStatus
+): boolean {
+  if (from === to) return true;
+  if (orderStatus !== "shipped" && orderStatus !== "delivered") return false;
+  return ALLOWED_RETURN_TRANSITIONS[from].includes(to);
+}
+
 export function slugifyProduct(value: string): string {
   return value
     .toLowerCase()
@@ -40,6 +97,23 @@ const safeImageUrl = z
     "Use a relative path (e.g. /products/p1.jpg) or an https:// URL"
   );
 
+export const variantInputSchema = z.object({
+  size: z.string().trim().min(1, "Size name is required").max(40),
+  sku: z.string().trim().max(64).optional().default(""),
+  stock: z.coerce.number().int().min(0, "Stock cannot be negative").max(100000),
+});
+
+function hasUniqueSizes(variants: { size: string }[] | undefined): boolean {
+  if (!variants) return true;
+  const seen = new Set<string>();
+  for (const v of variants) {
+    const key = v.size.trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
 export const productInputSchema = z
   .object({
     name: z.string().trim().min(2, "Enter product name").max(120),
@@ -55,11 +129,13 @@ export const productInputSchema = z
       .union([z.coerce.number().int().min(1).max(500000), z.literal(""), z.null()])
       .optional()
       .transform((v) => (typeof v === "number" && Number.isFinite(v) ? v : null)),
-    stock: z.coerce.number().int().min(0, "Stock cannot be negative").max(100000),
+    costPrice: z.coerce.number().int().min(0, "Cost cannot be negative").max(500000).optional().default(0),
+    stock: z.coerce.number().int().min(0, "Stock cannot be negative").max(100000).optional().default(0),
     minAge: z.coerce.number().int().min(0).max(5),
     maxAge: z.coerce.number().int().min(0).max(5),
     material: z.string().trim().max(120).default(""),
     sizes: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+    variants: z.array(variantInputSchema).max(20).optional(),
     description: z.string().trim().max(800).default(""),
     image: safeImageUrl,
     gallery: z.array(safeImageUrl).max(8).optional().default([]),
@@ -70,6 +146,10 @@ export const productInputSchema = z
   .refine((data) => data.maxAge >= data.minAge, {
     message: "Max age must be greater than or equal to min age",
     path: ["maxAge"],
+  })
+  .refine((data) => hasUniqueSizes(data.variants), {
+    message: "Variant size names must be unique",
+    path: ["variants"],
   });
 
 export const productPatchSchema = z
@@ -88,11 +168,13 @@ export const productPatchSchema = z
       .union([z.coerce.number().int().min(1).max(500000), z.literal(""), z.null()])
       .transform((v) => (typeof v === "number" && Number.isFinite(v) ? v : null))
       .optional(),
-    stock: z.coerce.number().int().min(0).max(100000).optional(),
+    costPrice: z.coerce.number().int().min(0, "Cost cannot be negative").max(500000).optional(),
+    stock: z.coerce.number().int().min(0, "Stock cannot be negative").max(100000).optional(),
     minAge: z.coerce.number().int().min(0).max(5).optional(),
     maxAge: z.coerce.number().int().min(0).max(5).optional(),
     material: z.string().trim().max(120).optional(),
     sizes: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    variants: z.array(variantInputSchema).max(20).optional(),
     description: z.string().trim().max(800).optional(),
     image: safeImageUrl.optional(),
     gallery: z.array(safeImageUrl).max(8).optional(),
@@ -104,9 +186,14 @@ export const productPatchSchema = z
     (d) =>
       d.minAge === undefined || d.maxAge === undefined || d.maxAge >= d.minAge,
     { message: "Max age must be greater than or equal to min age", path: ["maxAge"] }
-  );
+  )
+  .refine((d) => hasUniqueSizes(d.variants), {
+    message: "Variant size names must be unique",
+    path: ["variants"],
+  });
 
 export const createOrderSchema = z.object({
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
   name: z.string().trim().min(2, "Enter your full name").max(120),
   phone: z
     .string()
@@ -130,6 +217,8 @@ export const createOrderSchema = z.object({
 
 export const orderPatchSchema = z.object({
   status: z.enum(ORDER_STATUS_VALUES).optional(),
+  paymentStatus: z.enum(PAYMENT_STATUS_VALUES).optional(),
+  returnStatus: z.enum(RETURN_STATUS_VALUES).optional(),
   adminNote: z.string().trim().max(500).optional(),
   eventNote: z.string().trim().max(240).optional(),
 });

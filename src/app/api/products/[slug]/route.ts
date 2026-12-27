@@ -1,4 +1,11 @@
-import { getDB, jsonError, mapProductRow, type ProductRow } from "@/lib/db";
+import {
+  fetchPublicVariantsByProductIds,
+  getDB,
+  jsonError,
+  mapPublicProductRow,
+  PUBLIC_PRODUCT_COLUMNS,
+  type PublicProductRow,
+} from "@/lib/db";
 
 export async function GET(
   _req: Request,
@@ -11,14 +18,16 @@ export async function GET(
 
     const db = await getDB();
     const row = await db
-      .prepare("SELECT * FROM products WHERE slug = ? AND active = 1 LIMIT 1")
+      .prepare(`SELECT ${PUBLIC_PRODUCT_COLUMNS} FROM products WHERE slug = ? AND active = 1 LIMIT 1`)
       .bind(clean)
-      .first<ProductRow>();
+      .first<PublicProductRow>();
 
     if (!row) return jsonError("Product not found", 404);
 
+    const variantsMap = await fetchPublicVariantsByProductIds(db, [row.id]);
+
     return Response.json(
-      { product: mapProductRow(row) },
+      { product: mapPublicProductRow(row, variantsMap.get(row.id) ?? []) },
       {
         headers: {
           "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",

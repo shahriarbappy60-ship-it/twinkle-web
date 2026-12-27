@@ -1,4 +1,12 @@
-import { getDB, getStoreSettings, jsonError, mapProductRow, type ProductRow } from "@/lib/db";
+import {
+  fetchPublicVariantsByProductIds,
+  getDB,
+  getStoreSettings,
+  jsonError,
+  mapPublicProductRow,
+  PUBLIC_PRODUCT_COLUMNS,
+  type PublicProductRow,
+} from "@/lib/db";
 
 export async function GET(req: Request) {
   try {
@@ -28,15 +36,21 @@ export async function GET(req: Request) {
       binds.push(like, like, like, like);
     }
 
-    const sql = `SELECT * FROM products WHERE ${where.join(" AND ")} ORDER BY sort_order ASC, id DESC`;
+    const sql = `SELECT ${PUBLIC_PRODUCT_COLUMNS} FROM products WHERE ${where.join(" AND ")} ORDER BY sort_order ASC, id DESC`;
     const [{ results }, settings] = await Promise.all([
-      db.prepare(sql).bind(...binds).all<ProductRow>(),
+      db.prepare(sql).bind(...binds).all<PublicProductRow>(),
       getStoreSettings(db),
     ]);
 
+    const rows = results ?? [];
+    const variantsMap = await fetchPublicVariantsByProductIds(
+      db,
+      rows.map((r) => r.id)
+    );
+
     return Response.json(
       {
-        products: (results ?? []).map(mapProductRow),
+        products: rows.map((row) => mapPublicProductRow(row, variantsMap.get(row.id) ?? [])),
         settings,
       },
       {

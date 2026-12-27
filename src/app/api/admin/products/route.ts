@@ -1,6 +1,12 @@
 import { requireAdmin } from "@/lib/auth";
 import { productInputSchema, slugifyProduct } from "@/lib/cms-validation";
-import { getDB, jsonError, mapProductRow, type ProductRow } from "@/lib/db";
+import {
+  fetchAdminVariantsByProductIds,
+  getDB,
+  jsonError,
+  mapAdminProductRow,
+  type ProductRow,
+} from "@/lib/db";
 
 export async function GET(req: Request) {
   const authErr = await requireAdmin();
@@ -31,9 +37,14 @@ export async function GET(req: Request) {
 
     const sql = `SELECT * FROM products${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY sort_order ASC, id DESC`;
     const { results } = await db.prepare(sql).bind(...binds).all<ProductRow>();
+    const rows = results ?? [];
+    const variantsMap = await fetchAdminVariantsByProductIds(
+      db,
+      rows.map((r) => r.id)
+    );
 
     return Response.json(
-      { products: (results ?? []).map(mapProductRow) },
+      { products: rows.map((r) => mapAdminProductRow(r, variantsMap.get(r.id) ?? [])) },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
@@ -72,42 +83,76 @@ export async function POST(req: Request) {
       return jsonError(`A product with slug "${slug}" already exists.`, 409);
     }
 
-    const insertRes = await db
-      .prepare(
-        `INSERT INTO products (
-          slug, name, category, price, compare_at_price, stock,
-          min_age, max_age, material, sizes_json, description,
-          image_url, gallery_json, featured, active, sort_order
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        slug,
-        data.name,
-        data.category,
-        data.price,
-        data.compareAtPrice,
-        data.stock,
-        data.minAge,
-        data.maxAge,
-        data.material,
-        JSON.stringify(data.sizes),
-        data.description,
-        data.image,
-        JSON.stringify(data.gallery ?? []),
-        data.featured ? 1 : 0,
-        data.active ? 1 : 0,
-        data.sortOrder ?? 100
-      )
-      .run();
+    // Build authoritative variants list:
+    // - Explicit variants from form/API take precedence
+    // - Otherwise 0 sizes -> 1 '' variant with data.stock; 1 size -> 1 variant with data.stock; >1 sizes -> 0 each
+    const normalizedVariants =
+      data.variants && data.variants.length > 0
+        ? data.variants.map((v, idx) => ({
+            size: v.size.trim(),
+            sku: v.sku.trim(),
+            stock: v.stock,
+            sortOrder: idx,
+          }))
+        : data.sizes.length === 0
+          ? [{ size: "", sku: "", stock: data.stock, sortOrder: 0 }]
+          : data.sizes.length === 1
+            ? [{ size: data.sizes[0].trim(), sku: "", stock: data.stock, sortOrder: 0 }]
+            : data.sizes.map((sz, idx) => ({ size: sz.trim(), sku: "", stock: 0, sortOrder: idx }));
 
-    const newId = insertRes.meta.last_row_id;
+    const sizesForJson = normalizedVariants.map((v) => v.size).filter(Boolean);
+    const totalStock = normalizedVariants.reduce((sum, v) => sum + v.stock, 0);
+
+    const statements: D1PreparedStatement[] = [
+      db
+        .prepare(
+          `INSERT INTO products (
+            slug, name, category, price, compare_at_price, cost_price, stock,
+            min_age, max_age, material, sizes_json, description,
+            image_url, gallery_json, featured, active, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          slug,
+          data.name,
+          data.category,
+          data.price,
+          data.compareAtPrice ?? null,
+          data.costPrice ?? 0,
+          totalStock,
+          data.minAge,
+          data.maxAge,
+          data.material,
+          JSON.stringify(sizesForJson),
+          data.description,
+          data.image,
+          JSON.stringify(data.gallery ?? []),
+          data.featured ? 1 : 0,
+          data.active ? 1 : 0,
+          data.sortOrder ?? 100
+        ),
+      ...normalizedVariants.map((v) =>
+        db
+          .prepare(
+            `INSERT INTO product_variants (product_id, size, sku, stock, sort_order)
+             VALUES ((SELECT id FROM products WHERE slug = ?), ?, ?, ?, ?)`
+          )
+          .bind(slug, v.size, v.sku, v.stock, v.sortOrder)
+      ),
+    ];
+
+    await db.batch(statements);
+
     const row = await db
-      .prepare("SELECT * FROM products WHERE id = ? LIMIT 1")
-      .bind(newId)
+      .prepare("SELECT * FROM products WHERE slug = ? LIMIT 1")
+      .bind(slug)
       .first<ProductRow>();
 
+    if (!row) return jsonError("Could not create product", 500);
+    const variantsMap = await fetchAdminVariantsByProductIds(db, [row.id]);
+
     return Response.json(
-      { product: row ? mapProductRow(row) : null },
+      { product: mapAdminProductRow(row, variantsMap.get(row.id) ?? []) },
       { status: 201, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
