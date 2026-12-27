@@ -22,6 +22,7 @@ export interface CartEntry {
 
 export interface OrderRecord {
   no: string;
+  invoiceNo?: string;
   accessToken?: string;
   status?: string;
   paymentStatus?: string;

@@ -11,6 +11,10 @@ export default function AdminSettingsPage() {
     delivery_fee_out: 120,
     whatsapp_number: "",
     shop_notice: "",
+    business_name: "",
+    business_address: "",
+    business_phone: "",
+    business_dbid: "",
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -127,6 +131,71 @@ export default function AdminSettingsPage() {
               placeholder="e.g. Same-day Dhaka delivery for orders before 2 PM"
               className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
             />
+          </div>
+
+          <div className="pt-4 border-t border-line space-y-3">
+            <div>
+              <h2 className="font-display font-semibold text-base">
+                Business details (Invoices &amp; Packing Slips)
+              </h2>
+              <p className="text-xs text-mute">
+                Leave any field blank to hide it on printed documents.
+              </p>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="st-biz-name" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                  Business name
+                </label>
+                <input
+                  id="st-biz-name"
+                  value={form.business_name}
+                  onChange={(e) => setForm({ ...form, business_name: e.target.value })}
+                  placeholder="Optional"
+                  className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                />
+              </div>
+              <div>
+                <label htmlFor="st-biz-phone" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                  Business phone
+                </label>
+                <input
+                  id="st-biz-phone"
+                  value={form.business_phone}
+                  onChange={(e) => setForm({ ...form, business_phone: e.target.value })}
+                  placeholder="Optional"
+                  className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="st-biz-addr" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                Business address
+              </label>
+              <textarea
+                id="st-biz-addr"
+                rows={2}
+                value={form.business_address}
+                onChange={(e) => setForm({ ...form, business_address: e.target.value })}
+                placeholder="Optional"
+                className="w-full p-3 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="st-biz-dbid" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                DBID / Registration number
+              </label>
+              <input
+                id="st-biz-dbid"
+                value={form.business_dbid}
+                onChange={(e) => setForm({ ...form, business_dbid: e.target.value })}
+                placeholder="Optional"
+                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+              />
+            </div>
           </div>
 
           {message && (

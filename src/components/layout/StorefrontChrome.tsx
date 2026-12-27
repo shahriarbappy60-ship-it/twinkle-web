@@ -13,11 +13,16 @@ export function isAdminPath(pathname: string | null | undefined): boolean {
   return pathname === "/admin" || pathname.startsWith("/admin/");
 }
 
+export function isPrintDocumentPath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  return /^\/order\/[^/]+\/invoice\/?$/.test(pathname);
+}
+
 export function StorefrontChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAdmin = isAdminPath(pathname);
+  const hideChrome = isAdminPath(pathname) || isPrintDocumentPath(pathname);
 
-  if (isAdmin) {
+  if (hideChrome) {
     return (
       <>
         <main id="main" className="flex-1">

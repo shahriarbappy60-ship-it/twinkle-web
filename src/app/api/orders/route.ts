@@ -43,6 +43,7 @@ function generateAccessToken(): string {
 interface ExistingOrderRow {
   id: number;
   order_no: string;
+  invoice_no: string | null;
   access_token: string | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
@@ -66,7 +67,7 @@ async function loadPublicOrderByIdempotencyKey(
 ): Promise<PublicOrderDTO | null> {
   const row = await db
     .prepare(
-      `SELECT id, order_no, access_token, status, payment_status, return_status,
+      `SELECT id, order_no, invoice_no, access_token, status, payment_status, return_status,
               customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
        FROM orders WHERE idempotency_key = ? LIMIT 1`
     )
@@ -82,6 +83,7 @@ async function loadPublicOrderByIdempotencyKey(
 
   return {
     no: row.order_no,
+    invoiceNo: row.invoice_no ?? undefined,
     accessToken: row.access_token ?? undefined,
     status: row.status,
     paymentStatus: row.payment_status,
@@ -311,13 +313,27 @@ export async function POST(req: Request) {
     const hasGiftItems = resolvedItems.some((it) => it.isGift);
     const effectiveGiftRibbon: GiftRibbon = hasGiftItems ? input.giftRibbon : "";
 
+    // Increment invoice sequence counter atomically inside the same D1 batch transaction
+    statements.push(
+      db.prepare(
+        `UPDATE invoice_counters
+         SET last_value = last_value + 1,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE name = 'invoice'`
+      )
+    );
+
     statements.push(
       db
         .prepare(
           `INSERT INTO orders (
-             order_no, access_token, idempotency_key, status, payment_status, return_status, restocked,
+             order_no, invoice_no, access_token, idempotency_key, status, payment_status, return_status, restocked,
              customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note
-           ) VALUES (?, ?, ?, 'pending', 'unpaid', 'none', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           ) VALUES (
+             ?,
+             (SELECT 'TW-INV-' || printf('%06d', last_value) FROM invoice_counters WHERE name = 'invoice'),
+             ?, ?, 'pending', 'unpaid', 'none', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           )`
         )
         .bind(
           orderNo,
@@ -417,6 +433,11 @@ export async function POST(req: Request) {
 
     await db.batch(statements);
 
+    const assignedInvoice = await db
+      .prepare("SELECT invoice_no FROM orders WHERE order_no = ? LIMIT 1")
+      .bind(orderNo)
+      .first<{ invoice_no: string | null }>();
+
     const createdDate = new Date().toLocaleDateString("en-GB", {
       day: "numeric",
       month: "short",
@@ -425,6 +446,7 @@ export async function POST(req: Request) {
 
     const publicOrder: PublicOrderDTO = {
       no: orderNo,
+      invoiceNo: assignedInvoice?.invoice_no ?? undefined,
       accessToken,
       status: "pending",
       paymentStatus: "unpaid",

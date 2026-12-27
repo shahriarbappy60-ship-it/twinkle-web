@@ -117,6 +117,7 @@ export interface PublicOrderItemDTO {
 /** Public-facing order DTO — strictly excludes adminNote, restocked, and item unitCost. */
 export interface PublicOrderDTO {
   no: string;
+  invoiceNo?: string;
   accessToken?: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
@@ -150,6 +151,7 @@ export interface AdminOrderItemDTO {
 export interface AdminOrderDTO {
   id: number;
   orderNo: string;
+  invoiceNo: string;
   accessToken: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
@@ -309,6 +311,10 @@ export interface StoreSettings {
   delivery_fee_out: number;
   whatsapp_number: string;
   shop_notice: string;
+  business_name: string;
+  business_address: string;
+  business_phone: string;
+  business_dbid: string;
 }
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -317,7 +323,27 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   delivery_fee_out: 120,
   whatsapp_number: "",
   shop_notice: "",
+  business_name: "",
+  business_address: "",
+  business_phone: "",
+  business_dbid: "",
 };
+
+export interface BusinessProfile {
+  name: string;
+  address: string;
+  phone: string;
+  dbid: string;
+}
+
+export function extractBusinessProfile(settings: StoreSettings): BusinessProfile {
+  return {
+    name: settings.business_name.trim(),
+    address: settings.business_address.trim(),
+    phone: settings.business_phone.trim(),
+    dbid: settings.business_dbid.trim(),
+  };
+}
 
 export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
   const { results } = await db
@@ -341,6 +367,10 @@ export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
     delivery_fee_out: num("delivery_fee_out", DEFAULT_SETTINGS.delivery_fee_out),
     whatsapp_number: map.get("whatsapp_number") ?? "",
     shop_notice: map.get("shop_notice") ?? "",
+    business_name: (map.get("business_name") ?? "").trim(),
+    business_address: (map.get("business_address") ?? "").trim(),
+    business_phone: (map.get("business_phone") ?? "").trim(),
+    business_dbid: (map.get("business_dbid") ?? "").trim(),
   };
 }
 

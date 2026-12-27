@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Gift, Search, X } from "lucide-react";
+import Link from "next/link";
+import { Copy, FileText, Gift, PackageCheck, Search, X } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Price } from "@/components/ui/price";
 import { RIBBONS } from "@/data/products";
@@ -158,6 +159,9 @@ export default function AdminOrdersPage() {
                   <tr key={o.id} className="hover:bg-soft/40 transition-colors">
                     <td className="px-4 py-3 whitespace-nowrap">
                       <p className="font-semibold tabular-nums">TW-{o.orderNo}</p>
+                      {o.invoiceNo && (
+                        <p className="text-[11px] font-mono text-mute tabular-nums">{o.invoiceNo}</p>
+                      )}
                       <p className="text-[11px] text-mute">
                         {new Date(o.createdAt).toLocaleDateString("en-GB", {
                           day: "numeric",
@@ -227,6 +231,9 @@ export default function AdminOrdersPage() {
                 <h2 className="font-display font-semibold text-xl tabular-nums">
                   TW-{selected.orderNo}
                 </h2>
+                {selected.invoiceNo && (
+                  <p className="text-[11px] font-mono text-mute tabular-nums">{selected.invoiceNo}</p>
+                )}
                 <p className="text-xs text-mute">
                   {selected.pay} &middot; {selected.paymentStatus}
                   {selected.restocked ? " · Restocked" : ""}
@@ -243,6 +250,25 @@ export default function AdminOrdersPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/admin/orders/${selected.id}/invoice`}
+                  target="_blank"
+                  rel="noopener"
+                  className="flex-1 min-w-[140px] h-10 px-4 rounded-2xl bg-brand-soft text-brand-cta text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-brand-cta hover:text-brand-cta-ink transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5" /> Print Invoice
+                </Link>
+                <Link
+                  href={`/admin/orders/${selected.id}/packing-slip`}
+                  target="_blank"
+                  rel="noopener"
+                  className="flex-1 min-w-[140px] h-10 px-4 rounded-2xl bg-soft border border-line text-ink text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-brand-cta transition-colors"
+                >
+                  <PackageCheck className="w-3.5 h-3.5" /> Packing Slip
+                </Link>
+              </div>
+
               <div className="rounded-2xl bg-surface border border-line p-4 space-y-2 text-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div>

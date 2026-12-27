@@ -144,3 +144,51 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   A4 Print Styles (Invoices & Packing Slips — Browser Save as PDF)
+   Forces light paper, sharp dark ink, Bengali font stack, and zero chrome.
+   ========================================================================== */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body,
+  html.dark,
+  html.dark body {
+    background: #ffffff !important;
+    color: #1b2238 !important;
+    font-family: var(--font-jakarta), "Plus Jakarta Sans", var(--font-bengali), "Noto Sans Bengali", system-ui, sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #1b2238 !important;
+  }
+
+  .print-badge {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .break-inside-avoid {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}

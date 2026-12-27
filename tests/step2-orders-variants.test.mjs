@@ -122,6 +122,7 @@ function createSeededDb(hooks = {}) {
 
   sqlite.exec(readMigration("0005_step3_gift_ribbon.sql"));
   sqlite.exec(readMigration("0006_step4_rate_limits.sql"));
+  sqlite.exec(readMigration("0007_step5_invoices.sql"));
 
   const d1 = createD1Shim(sqlite, hooks);
   return { sqlite, d1, beforeTotals, afterTotals };

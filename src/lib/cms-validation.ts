@@ -241,6 +241,10 @@ export const settingsSchema = z.object({
   delivery_fee_out: z.coerce.number().int().min(0).max(5000),
   whatsapp_number: z.string().trim().max(24).default(""),
   shop_notice: z.string().trim().max(180).default(""),
+  business_name: z.string().trim().max(120).optional().default(""),
+  business_address: z.string().trim().max(280).optional().default(""),
+  business_phone: z.string().trim().max(32).optional().default(""),
+  business_dbid: z.string().trim().max(64).optional().default(""),
 });
 
 export const loginSchema = z.object({

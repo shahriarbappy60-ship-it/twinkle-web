@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Copy, Gift } from "lucide-react";
+import { Copy, FileText, Gift } from "lucide-react";
 import { RIBBONS } from "@/data/products";
 import type { PublicOrderDTO } from "@/lib/db";
 import { maskAddress, maskBDPhone } from "@/lib/privacy";
@@ -137,9 +137,16 @@ export function OrderConfirmationClient({ token }: { token: string }) {
         </span>
         <h1 className="font-display font-semibold text-3xl">Order saved</h1>
         {order ? (
-          <p className="mt-2 text-sm text-mute">
-            Reference <strong className="text-ink tabular-nums">TW-{order.no}</strong>
-          </p>
+          <div className="mt-2 text-sm text-mute space-y-0.5">
+            <p>
+              Reference <strong className="text-ink tabular-nums">TW-{order.no}</strong>
+            </p>
+            {order.invoiceNo && (
+              <p className="text-xs tabular-nums">
+                Invoice <strong className="text-ink">{order.invoiceNo}</strong>
+              </p>
+            )}
+          </div>
         ) : (
           <p className="mt-2 text-sm text-mute">Loading confirmation details...</p>
         )}
@@ -206,6 +213,13 @@ export function OrderConfirmationClient({ token }: { token: string }) {
             className="h-11 px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold inline-flex items-center"
           >
             Track order
+          </Link>
+          <Link
+            href={`/order/${encodeURIComponent(cleanToken)}/invoice`}
+            className="h-11 px-4 rounded-full bg-soft text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-brand-soft"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Download / Print invoice
           </Link>
           <button
             type="button"

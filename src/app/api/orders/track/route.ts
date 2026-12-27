@@ -1,6 +1,12 @@
 import { trackSchema, trackTokenSchema } from "@/lib/validation";
 import type { GiftRibbon, OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
-import { getDB, jsonError, type PublicOrderDTO } from "@/lib/db";
+import {
+  extractBusinessProfile,
+  getDB,
+  getStoreSettings,
+  jsonError,
+  type PublicOrderDTO,
+} from "@/lib/db";
 import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import {
   checkAndConsumeRateLimit,
@@ -22,6 +28,7 @@ const PRIVATE_NOINDEX_HEADERS: Record<string, string> = {
 interface PublicOrderTrackRow {
   id: number;
   order_no: string;
+  invoice_no: string | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
   return_status: ReturnStatus;
@@ -68,7 +75,7 @@ export async function GET(req: Request) {
 
       order = await db
         .prepare(
-          `SELECT id, order_no, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
+          `SELECT id, order_no, invoice_no, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
            FROM orders WHERE access_token = ? LIMIT 1`
         )
         .bind(parsedToken.data)
@@ -96,7 +103,7 @@ export async function GET(req: Request) {
 
       order = await db
         .prepare(
-          `SELECT id, order_no, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
+          `SELECT id, order_no, invoice_no, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
            FROM orders WHERE order_no = ? AND phone = ? LIMIT 1`
         )
         .bind(parsed.data.orderNo, parsed.data.phone)
@@ -107,7 +114,7 @@ export async function GET(req: Request) {
       return jsonError("No order matches those details", 404);
     }
 
-    const [{ results: items }, { results: events }] = await Promise.all([
+    const [{ results: items }, { results: events }, settings] = await Promise.all([
       db
         .prepare(
           "SELECT product_id, product_name, size, qty, unit_price, is_gift FROM order_items WHERE order_id = ? ORDER BY id ASC"
@@ -125,10 +132,12 @@ export async function GET(req: Request) {
         .prepare("SELECT status, note, created_at FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC")
         .bind(order.id)
         .all<{ status: string; note: string; created_at: string }>(),
+      getStoreSettings(db),
     ]);
 
     const dto: PublicOrderDTO = {
       no: order.order_no,
+      invoiceNo: order.invoice_no ?? undefined,
       status: order.status,
       paymentStatus: order.payment_status,
       returnStatus: order.return_status,
@@ -162,7 +171,10 @@ export async function GET(req: Request) {
       })),
     };
 
-    return Response.json({ order: dto }, { headers: PRIVATE_NOINDEX_HEADERS });
+    return Response.json(
+      { order: dto, business: extractBusinessProfile(settings) },
+      { headers: PRIVATE_NOINDEX_HEADERS }
+    );
   } catch (err) {
     console.error("GET /api/orders/track failed:", err);
     return jsonError("Could not look up order", 500);

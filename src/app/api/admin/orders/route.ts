@@ -5,6 +5,7 @@ import { getDB, jsonError, type AdminOrderDTO, type AdminOrderItemDTO } from "@/
 interface AdminOrderRow {
   id: number;
   order_no: string;
+  invoice_no: string | null;
   access_token: string | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
@@ -111,6 +112,7 @@ export async function GET(req: Request) {
     const dtos: AdminOrderDTO[] = orders.map((o) => ({
       id: o.id,
       orderNo: o.order_no,
+      invoiceNo: o.invoice_no ?? "",
       accessToken: o.access_token ?? "",
       status: o.status,
       paymentStatus: o.payment_status,
