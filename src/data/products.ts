@@ -23,9 +23,9 @@ export interface CategoryInfo {
 export const CATEGORIES: CategoryInfo[] = [
   { name: "Clothing", cover: "/products/p1.jpg" },
   { name: "Diapering", cover: "/products/p5.jpg" },
-  { name: "Bath", cover: "/products/p7.svg" },
+  { name: "Bath", cover: "/products/p7.jpg" },
   { name: "Toys", cover: "/products/p10.svg" },
-  { name: "Nursery", cover: "/products/p12.svg" },
+  { name: "Nursery", cover: "/products/p12.jpg" },
   { name: "Travel", cover: "/products/p15.svg" },
 ];
 
@@ -56,19 +56,19 @@ export const PRODUCTS: Product[] = [
   { id: 18, slug: "folding-changing-mat", name: "Folding changing mat", category: "Diapering", price: 690, minAge: 0, maxAge: 3, material: "Wipe-clean cotton", sizes: [], description: "Padded mat that folds flat into any everyday bag.", image: "/products/p18.svg" },
 
   // Bath (4)
-  { id: 7, slug: "hooded-bath-towel", name: "Hooded bath towel", category: "Bath", price: 650, minAge: 0, maxAge: 4, material: "Thick cotton terry", sizes: [], description: "Plush towel with a cozy bear-ear hood for post-bath warmth.", image: "/products/p7.svg" },
+  { id: 7, slug: "hooded-bath-towel", name: "Hooded bath towel", category: "Bath", price: 650, minAge: 0, maxAge: 4, material: "Thick cotton terry", sizes: [], description: "Plush towel with a cozy bear-ear hood for post-bath warmth.", image: "/products/p7.jpg" },
   { id: 8, slug: "baby-wash-shampoo", name: "Baby wash & shampoo", category: "Bath", price: 540, minAge: 0, maxAge: 5, material: "Mild tear-free formula", sizes: [], description: "Gentle daily wash. Read the label and patch test first.", image: "/products/p8.svg" },
   { id: 19, slug: "muslin-washcloths-4", name: "Muslin washcloths, 4 pcs", category: "Bath", price: 390, minAge: 0, maxAge: 4, material: "Soft cotton muslin", sizes: [], description: "Four gentle woven squares for faces and bath time.", image: "/products/p19.svg" },
   { id: 20, slug: "baby-bath-tub", name: "Baby bath tub", category: "Bath", price: 1650, minAge: 0, maxAge: 2, material: "BPA-free matte tub", sizes: [], description: "Rounded tub with drain plug. Never leave a child alone in water.", image: "/products/p20.svg" },
 
   // Toys (4)
-  { id: 9, slug: "plush-bunny", name: "Plush bunny", category: "Toys", price: 750, minAge: 2, maxAge: 5, material: "Soft linen plush", sizes: [], description: "Huggable heirloom bunny with baby-safe stitched eyes.", image: "/products/p9.svg" },
+  { id: 9, slug: "plush-bunny", name: "Plush bunny", category: "Toys", price: 750, minAge: 2, maxAge: 5, material: "Soft linen plush", sizes: [], description: "Huggable heirloom bunny with baby-safe stitched eyes.", image: "/products/p9.jpg" },
   { id: 10, slug: "stacking-rings", name: "Stacking rings", category: "Toys", price: 480, minAge: 2, maxAge: 3, material: "Natural beechwood", sizes: [], description: "Smooth matte pastel rings shaped for little grasping hands.", image: "/products/p10.svg" },
   { id: 11, slug: "wooden-puzzle", name: "Wooden puzzle", category: "Toys", price: 620, minAge: 3, maxAge: 5, material: "Solid painted wood", sizes: [], description: "Chunky animal blocks in calm non-toxic colors.", image: "/products/p11.svg" },
   { id: 21, slug: "cloth-crinkle-book", name: "Cloth crinkle book", category: "Toys", price: 420, minAge: 0, maxAge: 2, material: "Quilted cotton", sizes: [], description: "Soft fabric pages with gentle crinkle texture.", image: "/products/p21.svg" },
 
   // Nursery (4)
-  { id: 12, slug: "muslin-swaddle-2", name: "Muslin swaddle, 2 pcs", category: "Nursery", price: 850, minAge: 0, maxAge: 1, material: "Organic muslin", sizes: [], description: "Airy breathable wraps for swaddling or stroller shade.", image: "/products/p12.svg" },
+  { id: 12, slug: "muslin-swaddle-2", name: "Muslin swaddle, 2 pcs", category: "Nursery", price: 850, minAge: 0, maxAge: 1, material: "Organic muslin", sizes: [], description: "Airy breathable wraps for swaddling or stroller shade.", image: "/products/p12.jpg" },
   { id: 13, slug: "soft-night-light", name: "Soft night light", category: "Nursery", price: 1150, minAge: 0, maxAge: 5, material: "Soft BPA-free silicone", sizes: [], description: "Cordless warm dim light for calm night feeds.", image: "/products/p13.svg" },
   { id: 22, slug: "fitted-crib-sheet", name: "Fitted crib sheet", category: "Nursery", price: 720, minAge: 0, maxAge: 3, material: "Combed cotton", sizes: [], description: "Elasticated cotton sheet. Always check mattress fit.", image: "/products/p22.svg" },
   { id: 27, slug: "knit-cot-blanket", name: "Knit cot blanket", category: "Nursery", price: 1290, minAge: 0, maxAge: 4, material: "Waffle cotton knit", sizes: [], description: "Soft heirloom blanket for supervised naps and walks.", image: "/products/p27.svg" },
