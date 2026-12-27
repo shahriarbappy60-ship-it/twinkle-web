@@ -4,6 +4,7 @@ import { getRuntimeEnv } from "@/lib/db";
 
 export const metadata: Metadata = {
   title: "Checkout",
+  robots: { index: false, follow: false },
 };
 
 export const dynamic = "force-dynamic";

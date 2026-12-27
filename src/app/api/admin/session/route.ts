@@ -1,9 +1,11 @@
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getAuthSecrets, isAdminAuthenticated } from "@/lib/auth";
 
 export async function GET() {
-  const locked = await isAdminAuthenticated();
+  const { adminPassword, sessionSecret } = await getAuthSecrets();
+  const configured = Boolean(adminPassword && sessionSecret);
+  const locked = configured ? await isAdminAuthenticated() : false;
   return Response.json(
-    { locked },
+    { locked, configured },
     {
       status: 200,
       headers: {

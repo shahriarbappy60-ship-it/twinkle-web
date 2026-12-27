@@ -44,6 +44,7 @@ export function ProductDetailClient({
   const wish = useTwinkleStore((s) => s.wish);
   const toggleWish = useTwinkleStore((s) => s.toggleWish);
   const addToCart = useTwinkleStore((s) => s.addToCart);
+  const showToast = useTwinkleStore((s) => s.showToast);
 
   useEffect(() => setMounted(true), []);
 
@@ -68,7 +69,28 @@ export function ProductDetailClient({
     ? totalStock
     : getVariantStock(liveProduct, liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size);
   const selectedSoldOut = !requiresSizeChoice && selectedStock <= 0;
-  const cannotAdd = requiresSizeChoice || selectedSoldOut || totalStock <= 0;
+  const actionDisabled = totalStock <= 0 || selectedSoldOut;
+  const isBottleOrTeat = /bottle|nipple|teat|feeder/i.test(
+    `${liveProduct.name} ${liveProduct.slug}`
+  );
+
+  const handleAddAction = () => {
+    if (actionDisabled) return;
+    if (requiresSizeChoice) {
+      document.getElementById("size-picker")?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      showToast({ message: "Pick a size" });
+      return;
+    }
+    addToCart(
+      liveProduct.id,
+      liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size,
+      true,
+      liveProduct
+    );
+  };
 
   const images = [
     liveProduct.image,
@@ -83,27 +105,45 @@ export function ProductDetailClient({
             <img
               src={activeImage}
               alt={liveProduct.name}
+              onError={(e) => {
+                const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                if (e.currentTarget.src !== fallback) {
+                  e.currentTarget.src = "/brand/twinkle-mark.png";
+                }
+              }}
               className={cn("w-full h-full object-cover art-img", totalStock <= 0 && "opacity-70")}
             />
             {totalStock <= 0 && (
-              <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-ink/85 text-white text-xs font-bold uppercase tracking-wide">
+              <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-[#0e1220]/85 text-white text-xs font-bold uppercase tracking-wide">
                 Sold out
               </span>
             )}
           </div>
           {images.length > 1 && (
             <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
-              {images.map((src) => (
+              {images.map((src, idx) => (
                 <button
                   key={src}
                   type="button"
                   onClick={() => setActiveImage(src)}
+                  aria-label={`View image ${idx + 1} of ${images.length}`}
+                  aria-pressed={activeImage === src}
                   className={cn(
                     "w-16 h-16 rounded-2xl overflow-hidden bg-soft border shrink-0 cursor-pointer",
                     activeImage === src ? "border-brand-cta ring-2 ring-brand-cta/30" : "border-line"
                   )}
                 >
-                  <img src={src} alt="" className="w-full h-full object-cover art-img" />
+                  <img
+                    src={src}
+                    alt=""
+                    onError={(e) => {
+                      const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                      if (e.currentTarget.src !== fallback) {
+                        e.currentTarget.src = "/brand/twinkle-mark.png";
+                      }
+                    }}
+                    className="w-full h-full object-cover art-img"
+                  />
                 </button>
               ))}
             </div>
@@ -139,19 +179,31 @@ export function ProductDetailClient({
                 )}
                 {liveProduct.isBms && (
                   <span className="px-2.5 py-1 rounded-full bg-soft border border-line font-medium">
-                    Regulated infant nutrition — no promotional discounts.
+                    BMS Act 2013 regulated — no promotional discounts.
                   </span>
                 )}
               </div>
             )}
           </div>
 
+          {liveProduct.isBms && (
+            <div className="rounded-2xl bg-soft border border-line p-3.5 text-xs text-ink-soft leading-relaxed">
+              <p className="font-semibold text-ink mb-1">Important Infant Feeding Notice</p>
+              <p>
+                Breast milk is best for your baby.{" "}
+                {isBottleOrTeat
+                  ? "Feeding bottles and teats should only be used on the advice of a qualified health professional, as cup or spoon feeding is safer for infant hygiene and breastfeeding."
+                  : "Infant milk formula should only be used when necessary and on the advice of a qualified health professional."}
+              </p>
+            </div>
+          )}
+
           <p className="text-[15.5px] leading-relaxed text-ink-soft max-w-[46ch]">
             {liveProduct.description}
           </p>
 
           {liveProduct.sizes.length > 0 && (
-            <div>
+            <div id="size-picker">
               <div className="flex items-center justify-between mb-2.5">
                 <p className="text-xs font-bold uppercase tracking-wider text-mute">
                   Size
@@ -215,15 +267,8 @@ export function ProductDetailClient({
           <div className="flex items-center gap-3 pt-1">
             <button
               type="button"
-              disabled={cannotAdd}
-              onClick={() =>
-                addToCart(
-                  liveProduct.id,
-                  liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size,
-                  true,
-                  liveProduct
-                )
-              }
+              disabled={actionDisabled}
+              onClick={handleAddAction}
               className="flex-1 h-12 rounded-full bg-brand-cta text-brand-cta-ink font-semibold text-sm hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {totalStock <= 0 || selectedSoldOut
@@ -252,6 +297,7 @@ export function ProductDetailClient({
             <div>
               <button
                 type="button"
+                aria-expanded={openAcc === "details"}
                 onClick={() => setOpenAcc(openAcc === "details" ? null : "details")}
                 className="w-full py-4 flex items-center justify-between text-sm font-semibold cursor-pointer"
               >
@@ -269,6 +315,7 @@ export function ProductDetailClient({
             <div>
               <button
                 type="button"
+                aria-expanded={openAcc === "delivery"}
                 onClick={() => setOpenAcc(openAcc === "delivery" ? null : "delivery")}
                 className="w-full py-4 flex items-center justify-between text-sm font-semibold cursor-pointer"
               >
@@ -305,15 +352,8 @@ export function ProductDetailClient({
         </div>
         <button
           type="button"
-          disabled={cannotAdd}
-          onClick={() =>
-            addToCart(
-              liveProduct.id,
-              liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size,
-              true,
-              liveProduct
-            )
-          }
+          disabled={actionDisabled}
+          onClick={handleAddAction}
           className="h-11 px-7 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           {totalStock <= 0 || selectedSoldOut

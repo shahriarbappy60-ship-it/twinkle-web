@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { assertSameOrigin, requireAdmin } from "@/lib/auth";
 import { getDB, jsonError } from "@/lib/db";
 
 const ALLOWED_TYPES = new Set(["image/webp", "image/jpeg", "image/png"]);
@@ -7,7 +7,16 @@ const MAX_BYTES = 1_572_864; // 1.5 MB
 function matchesImageSignature(bytes: Uint8Array, mime: string): boolean {
   if (bytes.length < 12) return false;
   if (mime === "image/png") {
-    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    return (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
   }
   if (mime === "image/jpeg") {
     return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
@@ -23,6 +32,8 @@ function matchesImageSignature(bytes: Uint8Array, mime: string): boolean {
 }
 
 export async function POST(req: Request) {
+  const originErr = assertSameOrigin(req);
+  if (originErr) return originErr;
   const authErr = await requireAdmin();
   if (authErr) return authErr;
 
@@ -44,6 +55,9 @@ export async function POST(req: Request) {
     }
 
     const buffer = new Uint8Array(await file.arrayBuffer());
+    if (buffer.byteLength <= 0 || buffer.byteLength > MAX_BYTES) {
+      return jsonError("Image must be under 1.5 MB after compression", 400);
+    }
     if (!matchesImageSignature(buffer, mime)) {
       return jsonError("Invalid image file", 400);
     }

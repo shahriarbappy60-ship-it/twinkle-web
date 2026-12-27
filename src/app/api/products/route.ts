@@ -1,4 +1,5 @@
 import {
+  buildSafeSqlLikePattern,
   fetchPublicVariantsByProductIds,
   getDB,
   getStoreSettings,
@@ -25,14 +26,14 @@ export async function GET(req: Request) {
       binds.push(category);
     }
     if (featured === "1" || featured === "true") {
-      where.push("featured = 1");
+      where.push("featured = 1 AND is_bms = 0");
     }
     if (inStock === "1" || inStock === "true") {
       where.push("stock > 0");
     }
     if (q) {
-      where.push("(LOWER(name) LIKE ? OR LOWER(material) LIKE ? OR LOWER(category) LIKE ? OR LOWER(description) LIKE ?)");
-      const like = `%${q}%`;
+      where.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(material) LIKE ? ESCAPE '\\' OR LOWER(category) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\')");
+      const like = buildSafeSqlLikePattern(q);
       binds.push(like, like, like, like);
     }
 
@@ -55,7 +56,7 @@ export async function GET(req: Request) {
       },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+          "Cache-Control": "no-store",
         },
       }
     );

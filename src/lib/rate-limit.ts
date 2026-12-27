@@ -18,12 +18,38 @@ export async function hashIdentifier(value: string): Promise<string> {
 }
 
 /**
+ * Normalizes IPv6 addresses to their /64 network prefix so trivial SLAAC suffix
+ * rotation cannot bypass per-IP rate limits while preserving IPv4 addresses intact.
+ */
+export function normalizeRateLimitIp(rawIp: string): string {
+  const clean = rawIp.trim().toLowerCase();
+  if (!clean || clean === "local") return "local";
+  if (clean.includes(":") && !clean.includes(".")) {
+    const [head, tail] = clean.split("::");
+    const headParts = head ? head.split(":").filter(Boolean) : [];
+    const tailParts = tail !== undefined ? tail.split(":").filter(Boolean) : [];
+    const missing = Math.max(0, 8 - (headParts.length + tailParts.length));
+    const full = [...headParts, ...Array<string>(missing).fill("0"), ...tailParts]
+      .slice(0, 8)
+      .map((g) => g.padStart(4, "0"));
+    if (full.length >= 4) {
+      return `${full.slice(0, 4).join(":")}::/64`;
+    }
+  }
+  return clean;
+}
+
+/**
  * Reads ONLY Cloudflare's verified CF-Connecting-IP header.
  * Never trusts spoofable headers such as X-Forwarded-For.
  */
 export function getTrustedClientIp(req: Request): string {
   const cfIp = req.headers.get("cf-connecting-ip")?.trim();
   return cfIp || "local";
+}
+
+export function getRateLimitClientIp(req: Request): string {
+  return normalizeRateLimitIp(getTrustedClientIp(req));
 }
 
 export async function cleanupExpiredRateLimits(
@@ -49,7 +75,7 @@ export async function checkAndConsumeRateLimit(
   const nowMs = options.nowMs ?? Date.now();
   const nextExpires = nowMs + options.windowMs;
 
-  // Purge expired buckets first in the same request path so table stays bounded
+  // Purge expired buckets in the same request path so table stays bounded
   await cleanupExpiredRateLimits(db, nowMs).catch(() => 0);
 
   const row = await db

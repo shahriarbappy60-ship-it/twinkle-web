@@ -102,6 +102,7 @@ function createSeededDb() {
   sqlite.exec(readMigration("0006_step4_rate_limits.sql"));
   sqlite.exec(readMigration("0007_step5_invoices.sql"));
   sqlite.exec(readMigration("0008_nutrition_category.sql"));
+  sqlite.exec(readMigration("0009_compliance_indexes_and_nutrition.sql"));
   return { sqlite, d1: createD1Shim(sqlite) };
 }
 
@@ -139,6 +140,7 @@ const routeMocks = {
     },
   },
   "@/lib/auth": {
+    assertSameOrigin: () => null,
     requireAdmin: async () => authBlock,
   },
   "@/lib/turnstile": {
@@ -158,7 +160,7 @@ const { PATCH: patchAdminProduct } = loadTsModule(
 );
 const catalogStoreMod = loadTsModule("src/store/useCatalogStore.ts");
 const { useCatalogStore, getLiveProductById } = catalogStoreMod;
-const { useTwinkleStore, makeCartKey, parseCartKey } = loadTsModule(
+const { useTwinkleStore, makeCartKey } = loadTsModule(
   "src/store/useTwinkleStore.ts",
   { "./useCatalogStore": catalogStoreMod }
 );

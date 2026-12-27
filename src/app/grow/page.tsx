@@ -14,6 +14,14 @@ import { ProductGrid } from "@/components/shop/ProductGrid";
 import { FootprintMark } from "@/components/ui/brand-marks";
 import { cn } from "@/lib/cn";
 
+function toCareAgeFilter(ageIdx: number): string {
+  if (ageIdx <= 0) return "0";
+  if (ageIdx === 1) return "1";
+  if (ageIdx === 2) return "2";
+  if (ageIdx <= 4) return "3";
+  return "5";
+}
+
 export default function GrowPage() {
   const [mounted, setMounted] = useState(false);
   const dob = useTwinkleStore((s) => s.dob);
@@ -118,7 +126,7 @@ export default function GrowPage() {
                   {CARE_TOPICS.map((topic) => (
                     <Link
                       key={topic.slug}
-                      href={`/care/${topic.slug}`}
+                      href={`/care/${topic.slug}?a=${toCareAgeFilter(activeIdx)}`}
                       className="h-9 px-3 rounded-full bg-soft border border-line hover:border-brand-cta text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
                       <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta" />
@@ -135,7 +143,7 @@ export default function GrowPage() {
           )}
           {stage === 6 && (
             <p className="mt-4 px-4 py-3 rounded-2xl bg-soft text-sm text-mute">
-              Twinkle currently covers ages newborn to five years.
+              Twinkle covers ages newborn to under six years (0–5 years).
             </p>
           )}
         </div>

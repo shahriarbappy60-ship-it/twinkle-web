@@ -48,8 +48,8 @@ export const NUTRITION_SUBFILTERS = [
 ] as const;
 
 const BATH_RE = /\b(bath|towel|wash|shampoo|soap|lotion|oil|washcloth|tub|sponge|comb|brush)\b/i;
-const MILK_RE = /\b(milk|formula|lactogen|nan\b|s-?26|enfamil|similac|aptamil|cow'?s milk|stage\s*[1-4])\b/i;
-const FEEDING_GEAR_RE = /\b(bottle|nipple|teat|sippy|cup|bowl|spoon|fork|plate|bib|steriliz|warmer|brush|feeder|pacifier|pump)\b/i;
+const MILK_RE = /\b(milk|formula|lactogen|nan\b|s-?26|enfamil|similac|aptamil|cow'?s milk|(?:infant|baby)\s*stage\s*[1-4])\b/i;
+const FEEDING_GEAR_RE = /\b((?:bottle|nipple|teat|sippy|cup|bowl|spoon|fork|plate|bib|warmer|feeder|pacifier|pump)s?|brush(?:es)?|steriliz\w*)\b/i;
 
 export function matchesCategorySubfilter(
   product: Pick<Product, "category" | "name" | "slug" | "sizes" | "description">,
@@ -99,18 +99,30 @@ function parseExpiryUtc(expiryDate?: string | null): Date | null {
   return dt;
 }
 
+function getDhakaTodayParts(now: Date): { year: number; month: number; day: number } {
+  const bdtMs = now.getTime() + 6 * 60 * 60 * 1000;
+  const bdt = new Date(bdtMs);
+  return {
+    year: bdt.getUTCFullYear(),
+    month: bdt.getUTCMonth() + 1,
+    day: bdt.getUTCDate(),
+  };
+}
+
 /**
- * Returns true if expiryDate is earlier than today (UTC midnight).
+ * Returns true if expiryDate is earlier than today (Asia/Dhaka midnight).
  */
 export function isExpired(expiryDate?: string | null, now = new Date()): boolean {
   const exp = parseExpiryUtc(expiryDate);
   if (!exp) return false;
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return exp.getTime() < todayUtc;
+  const { year, month, day } = getDhakaTodayParts(now);
+  const todayDhaka = Date.UTC(year, month - 1, day);
+  return exp.getTime() < todayDhaka;
 }
 
 /**
- * Returns true if expiryDate falls strictly within the next minMonths calendar months (including expired).
+ * Returns true if expiryDate falls strictly within the next minMonths calendar months (Asia/Dhaka).
+ * Clamps month-end days safely (e.g. Aug 31 + 6 months -> Feb 28/29).
  */
 export function isExpirySoon(
   expiryDate?: string | null,
@@ -119,10 +131,13 @@ export function isExpirySoon(
 ): boolean {
   const exp = parseExpiryUtc(expiryDate);
   if (!exp) return false;
-  const threshold = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + minMonths, now.getUTCDate())
-  );
-  return exp.getTime() < threshold.getTime();
+  const { year, month, day } = getDhakaTodayParts(now);
+  const totalMonths = (month - 1) + minMonths;
+  const targetYear = year + Math.floor(totalMonths / 12);
+  const targetMonthIndex = ((totalMonths % 12) + 12) % 12;
+  const maxDay = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+  const threshold = Date.UTC(targetYear, targetMonthIndex, Math.min(day, maxDay));
+  return exp.getTime() < threshold;
 }
 
 export function normalizeSizeLabel(size: string): string {

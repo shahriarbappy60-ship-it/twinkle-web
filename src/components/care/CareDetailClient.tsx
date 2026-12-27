@@ -61,12 +61,13 @@ function resolveCareExactStage(age: AgeFilterId, dob: string): number | null {
 function filterProductsByAge(
   catalogProducts: CatalogProduct[],
   ids: number[],
-  age: AgeFilterId
+  age: AgeFilterId,
+  fallbackAll = true
 ): CatalogProduct[] {
   const map = new Map(catalogProducts.map((p) => [p.id, p]));
   const all = ids
     .map((id) => map.get(id))
-    .filter((p): p is CatalogProduct => Boolean(p));
+    .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
   if (age === "all") return all;
   const ageNum = Number(age);
   const filtered = all.filter((p) =>
@@ -74,7 +75,7 @@ function filterProductsByAge(
       ? p.minAge <= 4 && p.maxAge >= 3
       : p.minAge <= ageNum && p.maxAge >= ageNum
   );
-  return filtered.length > 0 ? filtered : all;
+  return filtered.length > 0 ? filtered : fallbackAll ? all : [];
 }
 
 export function CareDetailClient({
@@ -137,6 +138,12 @@ export function CareDetailClient({
   const matchedProducts = liveAvailable
     ? filterProductsByAge(activeProducts, topic.productIds, age)
     : [];
+  const activeStarterIds =
+    liveAvailable && age !== "all"
+      ? filterProductsByAge(activeProducts, topic.starterIds, age, false).map((p) => p.id)
+      : liveAvailable
+        ? filterProductsByAge(activeProducts, topic.starterIds, "all", false).map((p) => p.id)
+        : topic.starterIds;
   const pct = Math.round((doneSteps.length / topic.steps.length) * 100);
   const activeNote = age !== "all" ? topic.ageNotes[age] : undefined;
 
@@ -145,7 +152,7 @@ export function CareDetailClient({
       showToast({ message: "Live prices and stock unavailable" });
       return;
     }
-    const plan = resolveBulkAddPlan(activeProducts, topic.starterIds, {
+    const plan = resolveBulkAddPlan(activeProducts, activeStarterIds, {
       ageStage: resolveCareExactStage(age, dob),
       explicitSizes: pickedSizes,
     });
@@ -486,11 +493,11 @@ export function CareDetailClient({
 
           <button
             type="button"
-            disabled={!liveAvailable}
+            disabled={!liveAvailable || activeStarterIds.length === 0}
             onClick={addBasics}
             className="mt-4 w-full h-11 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            Add basics to bag ({topic.starterIds.length})
+            Add basics to bag ({activeStarterIds.length})
           </button>
 
           {bulkReport && bulkReport.skipped.length > 0 && (

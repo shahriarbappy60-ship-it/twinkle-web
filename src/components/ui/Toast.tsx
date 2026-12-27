@@ -11,7 +11,7 @@ export function Toast() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed left-1/2 -translate-x-1/2 bottom-20 md:bottom-6 z-[60] pointer-events-none w-[min(calc(100vw-32px),380px)] flex justify-center"
+      className="fixed left-1/2 -translate-x-1/2 bottom-[calc(140px+env(safe-area-inset-bottom,0px))] md:bottom-6 z-[60] pointer-events-none w-[min(calc(100vw-32px),380px)] flex justify-center"
     >
       <AnimatePresence>
         {toast && (

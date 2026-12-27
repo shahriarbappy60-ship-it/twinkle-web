@@ -34,7 +34,7 @@ function productCountForAge(
 ): number {
   const prods = ids
     .map((id) => products.find((p) => p.id === id))
-    .filter((p): p is CatalogProduct => Boolean(p));
+    .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
   if (ageFilter === "all") return prods.length;
   const ageNum = Number(ageFilter);
   const matching = prods.filter((p) =>

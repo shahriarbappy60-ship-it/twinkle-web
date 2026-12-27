@@ -106,6 +106,7 @@ function createSeededDb() {
   sqlite.exec(readMigration("0006_step4_rate_limits.sql"));
   sqlite.exec(readMigration("0007_step5_invoices.sql"));
   sqlite.exec(readMigration("0008_nutrition_category.sql"));
+  sqlite.exec(readMigration("0009_compliance_indexes_and_nutrition.sql"));
   return { sqlite, d1: createD1Shim(sqlite) };
 }
 
@@ -132,7 +133,6 @@ const realEnvMocks = {
 const authLib = loadTsModule("src/lib/auth.ts", realEnvMocks);
 const rateLimitLib = loadTsModule("src/lib/rate-limit.ts");
 const privacyLib = loadTsModule("src/lib/privacy.ts");
-const turnstileLib = loadTsModule("src/lib/turnstile.ts", realEnvMocks);
 const { POST: postLogin } = loadTsModule("src/app/api/admin/login/route.ts", realEnvMocks);
 const { GET: getMe } = loadTsModule("src/app/api/admin/me/route.ts", realEnvMocks);
 const { POST: postOrder } = loadTsModule("src/app/api/orders/route.ts", realEnvMocks);
@@ -639,7 +639,12 @@ test("Admin isolation: storefront never redirects to /admin; /admin routes remai
     cookieMap = new Map([[sessionTokenLib.ADMIN_COOKIE_NAME, validToken]]);
     assert.equal((await (await getSessionStatus()).json()).locked, true);
 
-    const logoutRes = await postLogout();
+    const logoutRes = await postLogout(
+      new Request("http://localhost/api/admin/logout", {
+        method: "POST",
+        headers: { Origin: "http://localhost" },
+      })
+    );
     const clearCookie = logoutRes.headers.get("set-cookie") ?? "";
     assert.equal(clearCookie.includes("twinkle_admin_session="), true);
     assert.equal(clearCookie.includes("Max-Age=0"), true);

@@ -40,7 +40,7 @@ export function AdminShell({
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [status, setStatus] = useState<"checking" | "ok" | "unconfigured">("checking");
+  const [status, setStatus] = useState<"checking" | "ok" | "unconfigured" | "network_error">("checking");
 
   useEffect(() => {
     setMounted(true);
@@ -48,7 +48,8 @@ export function AdminShell({
 
   useEffect(() => {
     let cancelled = false;
-    const verifySession = () => {
+    const verifySession = (resetOnCheck = false) => {
+      if (resetOnCheck) setStatus("checking");
       fetch("/api/admin/me", { cache: "no-store" })
         .then(async (res) => {
           if (cancelled) return;
@@ -56,23 +57,27 @@ export function AdminShell({
             setStatus("unconfigured");
             return;
           }
+          if (res.status === 401 || res.status === 403) {
+            window.location.replace("/admin/login");
+            return;
+          }
           if (!res.ok) {
-            setStatus("checking");
-            router.replace("/admin/login");
+            setStatus("network_error");
             return;
           }
           setStatus("ok");
         })
         .catch(() => {
           if (!cancelled) {
-            setStatus("checking");
-            router.replace("/admin/login");
+            setStatus("network_error");
           }
         });
     };
 
-    verifySession();
-    const onPageShow = () => verifySession();
+    verifySession(false);
+    const onPageShow = (e: PageTransitionEvent) => {
+      verifySession(e.persisted);
+    };
     window.addEventListener("pageshow", onPageShow);
     return () => {
       cancelled = true;
@@ -81,8 +86,12 @@ export function AdminShell({
   }, [router]);
 
   const handleLogout = async () => {
-    await fetch("/api/admin/logout", { method: "POST" });
-    router.replace("/admin/login");
+    try {
+      await fetch("/api/admin/logout", { method: "POST" });
+    } catch {
+      // Proceed to login even if offline
+    }
+    window.location.replace("/admin/login");
   };
 
   const isDark = mounted && resolvedTheme === "dark";
@@ -92,6 +101,26 @@ export function AdminShell({
     return (
       <div className="min-h-screen flex items-center justify-center px-4 text-sm text-mute">
         Loading...
+      </div>
+    );
+  }
+
+  if (status === "network_error") {
+    return (
+      <div className="max-w-[540px] mx-auto px-4 py-16">
+        <div className="rounded-3xl bg-surface border border-line p-7 shadow-[var(--shadow-sm)] space-y-3">
+          <h1 className="font-display font-semibold text-2xl">Connection issue</h1>
+          <p className="text-sm text-mute leading-relaxed">
+            Could not verify your admin session. Check your internet connection and retry.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
@@ -114,7 +143,7 @@ export function AdminShell({
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-bg">
       {/* Mobile sticky top bar */}
-      <header className="md:hidden sticky top-0 z-30 h-14 px-4 bg-bg/92 backdrop-blur-md border-b border-line flex items-center justify-between gap-2">
+      <header className="no-print md:hidden sticky top-0 z-30 h-14 px-4 bg-bg/92 backdrop-blur-md border-b border-line flex items-center justify-between gap-2">
         <Link href="/admin" className="flex items-center gap-2.5 min-w-0">
           <img
             src="/brand/twinkle-mark.png"
@@ -126,6 +155,15 @@ export function AdminShell({
           </p>
         </Link>
         <div className="flex items-center gap-1.5 shrink-0">
+          <Link
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="View store"
+            className="w-9 h-9 rounded-full bg-surface border border-line grid place-items-center text-ink hover:border-line-strong transition-colors"
+          >
+            <ExternalLink className="w-4 h-4" strokeWidth={1.8} />
+          </Link>
           <button
             type="button"
             onClick={toggleTheme}
@@ -150,7 +188,7 @@ export function AdminShell({
       </header>
 
       {/* Desktop full-height docked sidebar */}
-      <aside className="hidden md:flex md:flex-col md:w-[232px] lg:w-[248px] shrink-0 md:sticky md:top-0 md:h-screen bg-surface border-r border-line">
+      <aside className="no-print hidden md:flex md:flex-col md:w-[232px] lg:w-[248px] shrink-0 md:sticky md:top-0 md:h-screen bg-surface border-r border-line">
         <div className="h-16 px-5 border-b border-line flex items-center gap-2.5 shrink-0">
           <Link href="/admin" className="flex items-center gap-2.5 min-w-0">
             <img
@@ -210,7 +248,7 @@ export function AdminShell({
           <Link
             href="/"
             target="_blank"
-            rel="noopener"
+            rel="noopener noreferrer"
             className="flex items-center gap-3 px-3.5 h-10 rounded-xl text-sm font-semibold text-mute hover:bg-soft hover:text-ink transition-colors whitespace-nowrap"
           >
             <ExternalLink className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
@@ -252,7 +290,7 @@ export function AdminShell({
       {/* Mobile fixed bottom navigation */}
       <nav
         aria-label="Admin mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-bg/92 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)]"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-bg/92 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-[62px]">
           {NAV_ITEMS.map((item) => {

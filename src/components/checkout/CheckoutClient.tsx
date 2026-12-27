@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Script from "next/script";
 import { useRouter } from "next/navigation";
-import { Gift } from "lucide-react";
+import { useTheme } from "@/components/theme-provider";
+import { AlertTriangle, Gift } from "lucide-react";
 import { RIBBONS } from "@/data/products";
 import { getVariantStock } from "@/lib/catalog-utils";
 import { getValidCartEntries, useTwinkleStore, type OrderRecord } from "@/store/useTwinkleStore";
@@ -21,6 +22,7 @@ type TurnstileApi = {
     options: {
       sitekey: string;
       action: string;
+      theme?: "light" | "dark" | "auto";
       callback: (token: string) => void;
       "expired-callback"?: () => void;
       "error-callback"?: () => void;
@@ -46,6 +48,7 @@ const PAYMENT_OPTIONS: {
 
 export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string }) {
   const router = useRouter();
+  const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [area, setArea] = useState<"in" | "out">("in");
   const [pay, setPay] = useState<PaymentMethod>("Cash on delivery");
@@ -55,6 +58,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileLoadError, setTurnstileLoadError] = useState(false);
 
   const turnstileContainer = useRef<HTMLDivElement>(null);
   const widgetId = useRef<TurnstileWidgetId | null>(null);
@@ -69,18 +73,19 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
   const settings = useCatalogStore((s) => s.settings);
   const refreshCatalog = useCatalogStore((s) => s.refresh);
 
-  const cartSignature = useMemo(
+  const payloadSignature = useMemo(
     () =>
       Object.entries(cart)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([k, q]) => `${k}=${q}`)
-        .join("&") + `|${giftRibbonCart}|${giftNoteCart}`,
-    [cart, giftRibbonCart, giftNoteCart]
+        .join("&") +
+      `|${giftRibbonCart}|${giftNoteCart}|${name.trim()}|${phone.trim()}|${addr.trim()}|${area}|${pay}`,
+    [cart, giftRibbonCart, giftNoteCart, name, phone, addr, area, pay]
   );
   const [idempotencyKey, setIdempotencyKey] = useState("");
   useEffect(() => {
     setIdempotencyKey(crypto.randomUUID());
-  }, [cartSignature]);
+  }, [payloadSignature]);
 
   useEffect(() => setMounted(true), []);
 
@@ -93,14 +98,16 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
     ) {
       return;
     }
+    setTurnstileLoadError(false);
     widgetId.current = window.turnstile.render(turnstileContainer.current, {
       sitekey: turnstileSiteKey,
       action: "checkout",
+      theme: resolvedTheme === "dark" ? "dark" : "light",
       callback: (token: string) => setTurnstileToken(token),
       "expired-callback": () => setTurnstileToken(""),
       "error-callback": () => setTurnstileToken(""),
     });
-  }, [turnstileSiteKey]);
+  }, [turnstileSiteKey, resolvedTheme]);
 
   const rawCartQty = Object.values(cart).reduce((s, q) => s + (q > 0 ? q : 0), 0);
   const items =
@@ -244,6 +251,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
           strategy="afterInteractive"
           onReady={renderTurnstile}
+          onError={() => setTurnstileLoadError(true)}
         />
       )}
       <div className="max-w-[1060px] mx-auto px-4 md:px-6 pt-8 pb-14">
@@ -267,11 +275,12 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? "co-name-err" : undefined}
                 placeholder="Nusrat Jahan"
                 autoComplete="name"
                 className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
               />
-              {errors.name && <p className="text-xs font-semibold text-err mt-1">{errors.name}</p>}
+              {errors.name && <p id="co-name-err" className="text-xs font-semibold text-err mt-1">{errors.name}</p>}
             </div>
 
             <div>
@@ -283,12 +292,13 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 aria-invalid={Boolean(errors.phone)}
+                aria-describedby={errors.phone ? "co-phone-err" : undefined}
                 placeholder="017XXXXXXXX"
                 inputMode="tel"
                 autoComplete="tel"
                 className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
               />
-              {errors.phone && <p className="text-xs font-semibold text-err mt-1">{errors.phone}</p>}
+              {errors.phone && <p id="co-phone-err" className="text-xs font-semibold text-err mt-1">{errors.phone}</p>}
             </div>
 
             <div>
@@ -301,10 +311,12 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
                 value={addr}
                 onChange={(e) => setAddr(e.target.value)}
                 aria-invalid={Boolean(errors.addr)}
+                aria-describedby={errors.addr ? "co-addr-err" : undefined}
+                autoComplete="street-address"
                 placeholder="House, road, area, district"
                 className="w-full p-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
               />
-              {errors.addr && <p className="text-xs font-semibold text-err mt-1">{errors.addr}</p>}
+              {errors.addr && <p id="co-addr-err" className="text-xs font-semibold text-err mt-1">{errors.addr}</p>}
             </div>
 
             <div>
@@ -379,7 +391,14 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
 
             <div>
               {turnstileSiteKey ? (
-                <div ref={turnstileContainer} className="min-h-[65px]" />
+                <>
+                  <div ref={turnstileContainer} className="min-h-[65px]" />
+                  {turnstileLoadError && (
+                    <p className="mt-1.5 text-xs font-semibold text-err">
+                      Security widget failed to load. Please disable content blockers for this page and reload.
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className="rounded-2xl bg-soft border border-line px-4 py-3 text-xs text-err font-semibold">
                   Human verification (Turnstile site key) is not configured yet.
@@ -399,13 +418,22 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
               .
             </p>
 
+            {hasStockIssue && (
+              <div className="rounded-2xl bg-[var(--err-bg)] border border-err/25 px-3.5 py-2.5 flex items-start gap-2 text-xs text-err font-semibold">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Some items in your bag exceed current live stock. Please update your bag before checking out.
+                </span>
+              </div>
+            )}
+
             {errors.form && (
               <p className="text-xs font-semibold text-err">{errors.form}</p>
             )}
 
             <button
               type="submit"
-              disabled={submitting || hasStockIssue || !turnstileSiteKey || !turnstileToken}
+              disabled={submitting || hasStockIssue || !turnstileSiteKey}
               className="w-full h-12 mt-2 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {submitting ? "Placing order..." : <>Place order &middot; <Price amount={total} /></>}
@@ -415,30 +443,40 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
           <aside className="lg:sticky lg:top-24 rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)]">
             <h2 className="font-display font-semibold text-lg mb-4">Summary</h2>
             <ul className="space-y-3 mb-4">
-              {items.map((it) => (
-                <li key={it.key} className="flex items-center gap-3">
-                  <img
-                    src={it.product.image}
-                    alt={it.product.name}
-                    className="w-12 h-12 rounded-xl object-cover bg-soft art-img"
-                  />
-                  <div className="flex-1 min-w-0 text-sm">
-                    <p className="font-semibold truncate flex items-center gap-1.5">
-                      <span className="truncate">{it.product.name}</span>
-                      {it.isGift && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold shrink-0">
-                          <Gift className="w-2.5 h-2.5" /> Gift
-                        </span>
+              {items.map((it) => {
+                const avail = getVariantStock(it.product, it.size);
+                const soldOut = avail <= 0;
+                const overLimit = avail > 0 && it.qty > avail;
+                return (
+                  <li key={it.key} className="flex items-center gap-3">
+                    <img
+                      src={it.product.image}
+                      alt={it.product.name}
+                      className="w-12 h-12 rounded-xl object-cover bg-soft art-img"
+                    />
+                    <div className="flex-1 min-w-0 text-sm">
+                      <p className="font-semibold truncate flex items-center gap-1.5">
+                        <span className="truncate">{it.product.name}</span>
+                        {it.isGift && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold shrink-0">
+                            <Gift className="w-2.5 h-2.5" /> Gift
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-mute">
+                        Qty {it.qty}
+                        {it.size ? ` · ${it.size}` : ""}
+                      </p>
+                      {(soldOut || overLimit) && (
+                        <p className="text-[11px] font-semibold text-err">
+                          {soldOut ? "Sold out" : `Only ${avail} left`}
+                        </p>
                       )}
-                    </p>
-                    <p className="text-xs text-mute">
-                      Qty {it.qty}
-                      {it.size ? ` · ${it.size}` : ""}
-                    </p>
-                  </div>
-                  <Price amount={it.product.price * it.qty} className="text-sm font-bold" />
-                </li>
-              ))}
+                    </div>
+                    <Price amount={it.product.price * it.qty} className="text-sm font-bold" />
+                  </li>
+                );
+              })}
             </ul>
             {(ribbonObj || giftNoteCart) && (
               <div className="mb-4 px-3 py-2.5 rounded-xl bg-brand-soft space-y-1">

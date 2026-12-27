@@ -121,7 +121,7 @@ const safeImageUrl = z
   .trim()
   .min(1, "Image URL is required")
   .refine(
-    (v) => v.startsWith("/") || v.startsWith("https://") || v.startsWith("http://"),
+    (v) => (v.startsWith("/") && !v.startsWith("//")) || v.startsWith("https://"),
     "Use a relative path (e.g. /products/p1.jpg) or an https:// URL"
   );
 
@@ -131,11 +131,22 @@ export const variantInputSchema = z.object({
   stock: z.coerce.number().int().min(0, "Stock cannot be negative").max(100000),
 });
 
-function hasUniqueSizes(variants: { size: string }[] | undefined): boolean {
+function hasUniqueVariants(variants: { size: string }[] | undefined): boolean {
   if (!variants) return true;
   const seen = new Set<string>();
   for (const v of variants) {
     const key = v.size.trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
+function hasUniqueSizeStrings(sizes: string[] | undefined): boolean {
+  if (!sizes) return true;
+  const seen = new Set<string>();
+  for (const s of sizes) {
+    const key = s.trim().toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
   }
@@ -178,10 +189,24 @@ export const productInputSchema = z
     message: "Max age must be greater than or equal to min age",
     path: ["maxAge"],
   })
-  .refine((data) => hasUniqueSizes(data.variants), {
+  .refine((data) => hasUniqueVariants(data.variants), {
     message: "Variant size names must be unique",
     path: ["variants"],
-  });
+  })
+  .refine((data) => hasUniqueSizeStrings(data.sizes), {
+    message: "Size names must be unique",
+    path: ["sizes"],
+  })
+  .refine(
+    (data) =>
+      data.isBms ||
+      data.compareAtPrice == null ||
+      data.compareAtPrice > data.price,
+    {
+      message: "Original price must be higher than selling price",
+      path: ["compareAtPrice"],
+    }
+  );
 
 export const productPatchSchema = z
   .object({
@@ -192,6 +217,7 @@ export const productPatchSchema = z
       .min(1)
       .max(80)
       .transform((v) => slugifyProduct(v))
+      .pipe(z.string().min(1, "Enter a valid slug"))
       .optional(),
     category: z.enum(CATEGORY_VALUES).optional(),
     price: z.coerce.number().int().min(1).max(500000).optional(),
@@ -221,10 +247,25 @@ export const productPatchSchema = z
       d.minAge === undefined || d.maxAge === undefined || d.maxAge >= d.minAge,
     { message: "Max age must be greater than or equal to min age", path: ["maxAge"] }
   )
-  .refine((d) => hasUniqueSizes(d.variants), {
+  .refine((d) => hasUniqueVariants(d.variants), {
     message: "Variant size names must be unique",
     path: ["variants"],
-  });
+  })
+  .refine((d) => hasUniqueSizeStrings(d.sizes), {
+    message: "Size names must be unique",
+    path: ["sizes"],
+  })
+  .refine(
+    (d) =>
+      d.isBms === true ||
+      d.compareAtPrice == null ||
+      d.price === undefined ||
+      d.compareAtPrice > d.price,
+    {
+      message: "Original price must be higher than selling price",
+      path: ["compareAtPrice"],
+    }
+  );
 
 export const createOrderSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
@@ -287,10 +328,16 @@ export const settingsSchema = z.object({
   delivery_fee_out: z.coerce.number().int().min(0).max(5000),
   whatsapp_number: z.string().trim().max(24).default(""),
   shop_notice: z.string().trim().max(180).default(""),
-  business_name: z.string().trim().max(120).optional().default(""),
-  business_address: z.string().trim().max(280).optional().default(""),
-  business_phone: z.string().trim().max(32).optional().default(""),
-  business_dbid: z.string().trim().max(64).optional().default(""),
+  business_name: z.string().trim().max(120).optional(),
+  business_address: z.string().trim().max(280).optional(),
+  business_phone: z.string().trim().max(32).optional(),
+  business_email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid business email")
+    .optional(),
+  business_dbid: z.string().trim().max(64).optional(),
 });
 
 export const loginSchema = z.object({

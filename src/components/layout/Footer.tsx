@@ -32,7 +32,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="font-display font-semibold text-sm mb-3">Shop</h3>
+            <h2 className="font-display font-semibold text-sm mb-3">Shop</h2>
             <ul className="space-y-2 text-sm text-mute">
               <li><Link href="/shop" className="hover:text-ink transition-colors">All products</Link></li>
               <li><Link href="/shop?c=Clothing" className="hover:text-ink transition-colors">Clothing</Link></li>
@@ -45,7 +45,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="font-display font-semibold text-sm mb-3">Tools</h3>
+            <h2 className="font-display font-semibold text-sm mb-3">Tools</h2>
             <ul className="space-y-2 text-sm text-mute">
               <li><Link href="/gift-box" className="hover:text-ink transition-colors">Gift Box</Link></li>
               <li><Link href="/grow" className="hover:text-ink transition-colors">Grow With Me</Link></li>
@@ -55,7 +55,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="font-display font-semibold text-sm mb-3">Help</h3>
+            <h2 className="font-display font-semibold text-sm mb-3">Help</h2>
             <ul className="space-y-2 text-sm text-mute">
               <li><Link href="/track" className="hover:text-ink transition-colors">Track order</Link></li>
               <li><Link href="/support" className="hover:text-ink transition-colors">Delivery &amp; FAQ</Link></li>

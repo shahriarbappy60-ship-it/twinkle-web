@@ -50,7 +50,7 @@ export type RibbonId = (typeof RIBBONS)[number]["id"];
 export const PRODUCTS: Product[] = [
   // Clothing (8)
   { id: 1, slug: "cotton-bodysuit-set", name: "Cotton bodysuit set", category: "Clothing", price: 890, minAge: 0, maxAge: 2, material: "100% combed cotton", sizes: ["0–3 m", "3–6 m", "6–12 m"], description: "Three soft everyday bodysuits with gentle snap buttons and flat seams.", image: "/products/p1.jpg", featured: true },
-  { id: 2, slug: "knitted-baby-cap", name: "Knitted baby cap", category: "Clothing", price: 320, minAge: 0, maxAge: 1, material: "Soft cotton knit", sizes: ["0–3 m", "3–6 m"], description: "Lightweight ribbed knit cap for cool mornings and AC rooms.", image: "/products/p2.jpg", featured: true },
+  { id: 2, slug: "knitted-baby-cap", name: "Knitted baby cap", category: "Clothing", price: 320, minAge: 0, maxAge: 1, material: "Soft cotton knit", sizes: ["0–3 m", "3–6 m"], description: "Lightweight ribbed knit cap for cool mornings and AC rooms. Remove indoors during sleep.", image: "/products/p2.jpg", featured: true },
   { id: 3, slug: "soft-sole-booties", name: "Soft-sole booties", category: "Clothing", price: 450, minAge: 0, maxAge: 2, material: "Cotton & suede sole", sizes: ["0–3 m", "3–6 m", "6–12 m"], description: "Stay-on booties with gentle elastic that hugs without leaving marks.", image: "/products/p3.jpg", featured: true },
   { id: 4, slug: "toddler-cotton-tee", name: "Toddler cotton tee", category: "Clothing", price: 520, minAge: 3, maxAge: 5, material: "Cotton jersey", sizes: ["1–2 y", "2–3 y", "3–5 y"], description: "Breathable everyday tee cut for easy play and warm afternoons.", image: "/products/p4.jpg" },
   { id: 16, slug: "summer-romper", name: "Summer romper", category: "Clothing", price: 640, minAge: 0, maxAge: 3, material: "Organic cotton", sizes: ["0–3 m", "3–6 m", "6–12 m", "1–2 y"], description: "Sleeveless cotton romper with smooth wooden shoulder buttons.", image: "/products/p16.svg" },
@@ -64,7 +64,7 @@ export const PRODUCTS: Product[] = [
   { id: 17, slug: "unscented-baby-wipes", name: "Unscented wipes", category: "Care", price: 260, minAge: 0, maxAge: 5, material: "99% water, fragrance-free", sizes: [], description: "Gentle wipes with a moisture-lock flip lid.", image: "/products/p17.svg" },
   { id: 18, slug: "folding-changing-mat", name: "Folding changing mat", category: "Care", price: 690, minAge: 0, maxAge: 3, material: "Wipe-clean cotton", sizes: [], description: "Padded mat that folds flat into any everyday bag.", image: "/products/p18.svg" },
   { id: 7, slug: "hooded-bath-towel", name: "Hooded bath towel", category: "Care", price: 650, minAge: 0, maxAge: 4, material: "Thick cotton terry", sizes: [], description: "Plush towel with a cozy bear-ear hood for post-bath warmth.", image: "/products/p7.jpg" },
-  { id: 8, slug: "baby-wash-shampoo", name: "Baby wash & shampoo", category: "Care", price: 540, minAge: 0, maxAge: 5, material: "Mild tear-free formula", sizes: [], description: "Gentle daily wash. Read the label and patch test first.", image: "/products/p8.svg" },
+  { id: 8, slug: "baby-wash-shampoo", name: "Baby wash & shampoo", category: "Care", price: 540, minAge: 0, maxAge: 5, material: "Mild tear-free formula", sizes: [], description: "Gentle wash for hair and body. Read the label and patch test first.", image: "/products/p8.svg" },
   { id: 19, slug: "muslin-washcloths-4", name: "Muslin washcloths, 4 pcs", category: "Care", price: 390, minAge: 0, maxAge: 4, material: "Soft cotton muslin", sizes: [], description: "Four gentle woven squares for faces and bath time.", image: "/products/p19.svg" },
   { id: 20, slug: "baby-bath-tub", name: "Baby bath tub", category: "Care", price: 1650, minAge: 0, maxAge: 2, material: "BPA-free matte tub", sizes: [], description: "Rounded tub with drain plug. Never leave a child alone in water.", image: "/products/p20.svg" },
 
@@ -85,12 +85,11 @@ export const PRODUCTS: Product[] = [
   { id: 15, slug: "diaper-backpack", name: "Diaper backpack", category: "Travel", price: 1890, minAge: 0, maxAge: 4, material: "Water-resistant canvas", sizes: [], description: "Roomy, wipe-clean and effortlessly light.", image: "/products/p15.svg" },
   { id: 23, slug: "cotton-sun-canopy", name: "Cotton sun canopy", category: "Travel", price: 580, minAge: 0, maxAge: 4, material: "Cotton weave", sizes: [], description: "Light shade cloth. Keep fresh air flowing.", image: "/products/p23.svg" },
   { id: 28, slug: "soft-baby-carrier", name: "Soft baby carrier", category: "Travel", price: 2450, minAge: 0, maxAge: 3, material: "Cotton-linen", sizes: [], description: "Ergonomic soft carrier for hands-free closeness.", image: "/products/p28.svg" },
+
+  // Nutrition (5)
+  { id: 29, slug: "organic-rice-oat-cereal", name: "Organic rice & oat cereal", category: "Nutrition", price: 540, minAge: 2, maxAge: 4, material: "Whole grain rice & oat flour", sizes: [], description: "Smooth first grain cereal for babies 6 months and up alongside continued breastfeeding.", image: "/products/p29.svg", netWeight: "300 g", expiryDate: "2028-06-30", isBms: false },
+  { id: 30, slug: "apple-mango-puree-jar", name: "Apple & mango fruit puree", category: "Nutrition", price: 290, minAge: 2, maxAge: 4, material: "Steamed fruit blend, no added sugar", sizes: [], description: "Ready-to-serve fruit jar for babies 6 months and older. Check seal and expiry before serving.", image: "/products/p30.svg", netWeight: "130 g", expiryDate: "2028-04-30", isBms: false },
+  { id: 31, slug: "stage-1-infant-milk-formula", name: "Stage 1 infant milk formula", category: "Nutrition", price: 1450, minAge: 0, maxAge: 1, material: "Infant milk powder", sizes: [], description: "Stage 1 infant milk powder. Use only on pediatric advice and follow exact preparation and hygiene steps.", image: "/products/p31.svg", netWeight: "400 g", expiryDate: "2028-09-30", isBms: true },
+  { id: 32, slug: "anti-colic-feeding-bottle", name: "Anti-colic feeding bottle", category: "Nutrition", price: 680, minAge: 0, maxAge: 3, material: "BPA-free PPSU & silicone teat", sizes: [], description: "Vented wide-neck feeding bottle with slow-flow teat. Sterilize thoroughly before every feed.", image: "/products/p32.svg", netWeight: "180 ml", expiryDate: null, isBms: true },
+  { id: 33, slug: "silicone-suction-bowl-spoon", name: "Silicone suction bowl & spoon", category: "Nutrition", price: 590, minAge: 2, maxAge: 5, material: "Food-grade BPA-free silicone", sizes: [], description: "Stay-put suction bowl with a soft gum-safe spoon for independent 6m+ self-feeding.", image: "/products/p33.svg", netWeight: "1 set", expiryDate: null, isBms: false },
 ];
-
-export function getProductById(id: number): Product | undefined {
-  return PRODUCTS.find((p) => p.id === id);
-}
-
-export function getProductBySlug(slug: string): Product | undefined {
-  return PRODUCTS.find((p) => p.slug === slug);
-}

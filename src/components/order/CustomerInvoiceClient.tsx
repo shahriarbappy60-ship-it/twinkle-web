@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import type { BusinessProfile, PublicOrderDTO } from "@/lib/db";
-import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import { trackTokenSchema } from "@/lib/validation";
 import { InvoiceDocument } from "./InvoiceDocument";
 
@@ -13,21 +12,24 @@ export function CustomerInvoiceClient({ token }: { token: string }) {
 
   const [order, setOrder] = useState<PublicOrderDTO | null>(null);
   const [business, setBusiness] = useState<BusinessProfile | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "error">(
-    cleanToken ? "loading" : "error"
+  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">(
+    cleanToken ? "loading" : "not_found"
   );
+  const [retrySeq, setRetrySeq] = useState(0);
 
   useEffect(() => {
-    if (!cleanToken) {
-      setState("error");
-      return;
-    }
+    if (!cleanToken) return;
     let cancelled = false;
+    setState("loading");
     fetch(`/api/orders/track?token=${encodeURIComponent(cleanToken)}`, {
       cache: "no-store",
     })
       .then(async (res) => {
         if (cancelled) return;
+        if (res.status === 404 || res.status === 400) {
+          setState("not_found");
+          return;
+        }
         if (!res.ok) {
           setState("error");
           return;
@@ -37,7 +39,7 @@ export function CustomerInvoiceClient({ token }: { token: string }) {
           business?: BusinessProfile;
         };
         if (!data.order) {
-          setState("error");
+          setState("not_found");
           return;
         }
         setOrder(data.order);
@@ -50,7 +52,7 @@ export function CustomerInvoiceClient({ token }: { token: string }) {
     return () => {
       cancelled = true;
     };
-  }, [cleanToken]);
+  }, [cleanToken, retrySeq]);
 
   if (state === "loading") {
     return (
@@ -60,7 +62,25 @@ export function CustomerInvoiceClient({ token }: { token: string }) {
     );
   }
 
-  if (state === "error" || !order) {
+  if (state === "error") {
+    return (
+      <div className="max-w-[520px] mx-auto px-4 py-20 text-center">
+        <div className="rounded-3xl bg-surface border border-line p-8 shadow-[var(--shadow-sm)] space-y-4">
+          <h1 className="font-display font-semibold text-2xl">Could not load invoice</h1>
+          <p className="text-sm text-mute">Please check your connection and try again.</p>
+          <button
+            type="button"
+            onClick={() => setRetrySeq((n) => n + 1)}
+            className="h-11 px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (state === "not_found" || !order) {
     return (
       <div className="max-w-[520px] mx-auto px-4 py-20 text-center">
         <div className="rounded-3xl bg-surface border border-line p-8 shadow-[var(--shadow-sm)]">
@@ -89,8 +109,8 @@ export function CustomerInvoiceClient({ token }: { token: string }) {
         paymentMethod: order.pay,
         paymentStatus: order.paymentStatus,
         customerName: order.name,
-        customerPhone: maskBDPhone(order.phone),
-        customerAddress: maskAddress(order.addr),
+        customerPhone: order.phone,
+        customerAddress: order.addr ?? "",
         area: order.area,
         items: order.items.map((it) => ({
           name: it.name,

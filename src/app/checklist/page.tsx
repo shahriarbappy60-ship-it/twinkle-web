@@ -9,6 +9,7 @@ import {
   getTotalStock,
   getVariantStock,
   isDiaperProduct,
+  normalizeSizeLabel,
   resolveBulkAddPlan,
   type BulkAddSkippedItem,
 } from "@/lib/catalog-utils";
@@ -200,25 +201,37 @@ export default function ChecklistPage() {
                               const szStock = getVariantStock(p, sz);
                               const empty = szStock <= 0;
                               const activeSize = explicitSizes[id] === sz;
+                              const autoMatched =
+                                !explicitSizes[id] &&
+                                !needsDiaperConfirm &&
+                                !empty &&
+                                ["0-3m", "nb", "newborn"].includes(normalizeSizeLabel(sz));
                               return (
                                 <button
                                   key={sz}
                                   type="button"
                                   disabled={empty}
                                   onClick={() => {
-                                    setExplicitSizes((prev) => ({
-                                      ...prev,
-                                      [id]: activeSize ? "" : sz,
-                                    }));
+                                    setExplicitSizes((prev) => {
+                                      if (!activeSize) return { ...prev, [id]: sz };
+                                      const next = { ...prev };
+                                      delete next[id];
+                                      return next;
+                                    });
                                     setBulkSkipped([]);
                                   }}
+                                  aria-label={
+                                    autoMatched ? `${sz} (auto-matched newborn size)` : sz
+                                  }
                                   className={cn(
                                     "h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors",
                                     empty
                                       ? "bg-soft/60 border-line text-mute/60 line-through cursor-not-allowed"
                                       : activeSize
                                         ? "bg-brand-cta text-brand-cta-ink border-transparent cursor-pointer"
-                                        : "bg-soft border-line text-ink hover:border-brand-cta cursor-pointer"
+                                        : autoMatched
+                                          ? "bg-brand-soft/80 border-brand-cta/50 text-brand-cta hover:border-brand-cta cursor-pointer"
+                                          : "bg-soft border-line text-ink hover:border-brand-cta cursor-pointer"
                                   )}
                                 >
                                   {sz}
@@ -265,7 +278,9 @@ export default function ChecklistPage() {
             <div className="min-w-0">
               <Price amount={sub} className="text-lg font-bold" />
               <p className="text-xs text-mute truncate">
-                {sub >= freeDeliveryMin ? "Free delivery" : "Below free threshold"}
+                {sub >= freeDeliveryMin
+                  ? "Free delivery unlocked"
+                  : `Free delivery from ৳${freeDeliveryMin.toLocaleString("en-IN")}`}
                 {skippedSelectedCount > 0
                   ? ` · ${skippedSelectedCount} unavailable excluded`
                   : ""}

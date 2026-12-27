@@ -5,12 +5,12 @@ export async function GET() {
   if (!adminPassword || !sessionSecret) {
     return Response.json(
       { authenticated: false, configured: false },
-      { status: 503, headers: { "Cache-Control": "no-store" } }
+      { status: 503, headers: { "Cache-Control": "no-store", Vary: "Cookie" } }
     );
   }
   const authenticated = await isAdminAuthenticated();
   return Response.json(
     { authenticated, configured: true },
-    { status: authenticated ? 200 : 401, headers: { "Cache-Control": "no-store" } }
+    { status: authenticated ? 200 : 401, headers: { "Cache-Control": "no-store", Vary: "Cookie" } }
   );
 }

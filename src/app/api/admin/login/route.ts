@@ -1,10 +1,16 @@
-import { buildSessionCookieHeader, createSessionToken, verifyAdminPassword } from "@/lib/auth";
+import {
+  assertSameOrigin,
+  buildSessionCookieHeader,
+  createSessionToken,
+  getAdminSessionEpoch,
+  verifyAdminPassword,
+} from "@/lib/auth";
 import { loginSchema } from "@/lib/cms-validation";
 import { getDB, jsonError } from "@/lib/db";
 import {
   checkAndConsumeRateLimit,
   clearRateLimit,
-  getTrustedClientIp,
+  getRateLimitClientIp,
   hashIdentifier,
   rateLimitErrorResponse,
 } from "@/lib/rate-limit";
@@ -13,9 +19,12 @@ const LOGIN_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 export async function POST(req: Request) {
+  const originErr = assertSameOrigin(req);
+  if (originErr) return originErr;
+
   try {
     const db = await getDB();
-    const clientIp = getTrustedClientIp(req);
+    const clientIp = getRateLimitClientIp(req);
     const ipHash = await hashIdentifier(clientIp);
     const rateKey = `login:${ipHash}`;
 
@@ -49,7 +58,8 @@ export async function POST(req: Request) {
     }
 
     await clearRateLimit(db, rateKey).catch(() => {});
-    const token = await createSessionToken();
+    const epoch = await getAdminSessionEpoch();
+    const token = await createSessionToken(undefined, epoch);
     return Response.json(
       { ok: true },
       {

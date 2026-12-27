@@ -57,7 +57,7 @@ function buildTermsSections(settings: {
     id: "delivery",
     title: "5. Delivery & Inspection",
     body: [
-      "Estimated delivery timelines will be shown at checkout once live courier integration is active (typically 1–2 business days inside Dhaka and 2–5 business days nationwide). Unexpected weather, strikes, or courier delays may extend timelines.",
+      "Estimated delivery times across Bangladesh are typically 1–2 business days inside Dhaka and 2–5 business days nationwide. Unexpected weather, traffic disruptions, or courier delays may extend timelines.",
       "Please inspect the sealed parcel and item count upon arrival before paying cash on delivery. Report visible damage, leakage, or missing items within 24 hours with a clear photo.",
     ],
   },
@@ -67,7 +67,7 @@ function buildTermsSections(settings: {
     body: [
       "Unused clothing, toys, nursery textiles, and travel gear with original tags and packaging intact may be returned or exchanged within 7 calendar days of delivery.",
       "For hygiene and baby safety reasons, opened or unsealed diaper packs, wipes, bath washes, shampoos, baby food, milk/formula items, and personal-care products cannot be returned unless damaged, expired, defective, or incorrectly delivered.",
-      "Approved refunds for prepaid orders are issued back to the original payment method (or agreed mobile financial service) within 5–7 business days after inspection. Customers may cover return courier charges for change-of-mind returns; Twinkle covers charges for wrong or defective items.",
+      "Approved refunds for eligible returns are issued via bKash, Nagad, or bank transfer within 5–7 business days after inspection. Customers may cover return courier charges for change-of-mind returns; Twinkle covers charges for wrong or defective items.",
     ],
   },
   {
@@ -105,7 +105,7 @@ function buildTermsSections(settings: {
     id: "law",
     title: "11. Changes & Governing Law",
     body: [
-      "We may update these Terms & Conditions as Twinkle grows and launches live services. Updated versions will show a new “Last updated” date at the top of this page.",
+      "We may update these Terms & Conditions from time to time. Updated versions will show a new “Last updated” date at the top of this page.",
       "These Terms are governed by the laws of the People’s Republic of Bangladesh, including applicable digital commerce and consumer protection guidelines.",
     ],
   },
@@ -203,10 +203,34 @@ export default async function TermsPage() {
 
           <div className="rounded-2xl bg-soft border border-line p-5 flex items-start gap-3 text-sm">
             <Stethoscope className="w-5 h-5 text-brand-cta shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-semibold text-ink">Questions or launch contact details</p>
-              <p className="text-mute leading-relaxed">
-                Business legal name, trade license (DBID/RJSC), registered Dhaka address, support phone, and email will be published here before live checkout opens. Also see our{" "}
+            <div className="space-y-1.5">
+              <p className="font-semibold text-ink">Questions &amp; merchant information</p>
+              <dl className="text-xs text-mute space-y-1">
+                <div>
+                  <span className="font-semibold text-ink">Store:</span>{" "}
+                  {settings.business_name.trim() || "Twinkle — Where Love Begins"}
+                </div>
+                {settings.business_dbid.trim() && (
+                  <div>
+                    <span className="font-semibold text-ink">DBID / Trade License:</span>{" "}
+                    {settings.business_dbid.trim()}
+                  </div>
+                )}
+                <div>
+                  <span className="font-semibold text-ink">Address:</span>{" "}
+                  {settings.business_address.trim() || "Dhaka, Bangladesh"}
+                </div>
+                {(settings.business_phone.trim() || settings.business_email.trim()) && (
+                  <div>
+                    <span className="font-semibold text-ink">Contact:</span>{" "}
+                    {[settings.business_phone.trim(), settings.business_email.trim()]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                )}
+              </dl>
+              <p className="text-mute leading-relaxed pt-1">
+                See also our{" "}
                 <Link href="/privacy" className="font-semibold text-brand-cta hover:underline">
                   Privacy Policy
                 </Link>{" "}

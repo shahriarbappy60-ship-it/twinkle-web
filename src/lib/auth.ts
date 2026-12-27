@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { jsonError } from "./db";
+import { getRuntimeEnv, jsonError } from "./db";
 import {
   ADMIN_COOKIE_NAME,
   constantTimeEqual,
@@ -18,6 +18,61 @@ async function sha256(value: string): Promise<Uint8Array> {
   return new Uint8Array(buf);
 }
 
+export async function getAdminSessionEpoch(): Promise<string> {
+  try {
+    const env = await getRuntimeEnv();
+    if (!env.DB) return "1";
+    const row = await env.DB.prepare(
+      "SELECT value FROM store_settings WHERE key = 'admin_session_epoch' LIMIT 1"
+    ).first<{ value: string }>();
+    return row?.value?.trim() || "1";
+  } catch {
+    return "1";
+  }
+}
+
+export async function bumpAdminSessionEpoch(): Promise<void> {
+  try {
+    const env = await getRuntimeEnv();
+    if (!env.DB) return;
+    const nextEpoch = String(Date.now());
+    await env.DB.prepare(
+      `INSERT INTO store_settings (key, value, updated_at)
+       VALUES ('admin_session_epoch', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    )
+      .bind(nextEpoch)
+      .run();
+  } catch {
+    // Ignore cleanly when DB is unavailable or read-only
+  }
+}
+
+export function assertSameOrigin(req: Request): Response | null {
+  const origin = req.headers.get("origin");
+  if (origin === "null") {
+    return jsonError("Cross-origin request blocked", 403);
+  }
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      const reqUrl = new URL(req.url);
+      const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+      const host = forwardedHost || req.headers.get("host")?.trim() || reqUrl.host;
+      if (originUrl.host.toLowerCase() !== host.toLowerCase()) {
+        return jsonError("Cross-origin request blocked", 403);
+      }
+    } catch {
+      return jsonError("Cross-origin request blocked", 403);
+    }
+  }
+  const secFetchSite = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return jsonError("Cross-origin request blocked", 403);
+  }
+  return null;
+}
+
 export async function verifyAdminPassword(candidate: string): Promise<"ok" | "invalid" | "unconfigured"> {
   const { adminPassword, sessionSecret } = await getAuthSecrets();
   if (!adminPassword || !sessionSecret) return "unconfigured";
@@ -27,7 +82,8 @@ export async function verifyAdminPassword(candidate: string): Promise<"ok" | "in
 
 export async function isAdminAuthenticated(): Promise<boolean> {
   const store = await cookies();
-  return verifySessionToken(store.get(ADMIN_COOKIE_NAME)?.value);
+  const epoch = await getAdminSessionEpoch();
+  return verifySessionToken(store.get(ADMIN_COOKIE_NAME)?.value, epoch);
 }
 
 export async function requireAdmin(): Promise<Response | null> {

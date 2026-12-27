@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -14,6 +14,8 @@ import { Price } from "@/components/ui/price";
 export function BagDrawer() {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
+  const asideRef = useRef<HTMLElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const drawerOpen = useTwinkleStore((s) => s.drawerOpen);
   const setDrawerOpen = useTwinkleStore((s) => s.setDrawerOpen);
   const cart = useTwinkleStore((s) => s.cart);
@@ -36,15 +38,41 @@ export function BagDrawer() {
 
   useEffect(() => {
     if (!drawerOpen) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrawerOpen(false);
+      if (e.key === "Escape") {
+        setDrawerOpen(false);
+      } else if (e.key === "Tab" && asideRef.current) {
+        const focusable = Array.from(
+          asideRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
+    const timer = setTimeout(() => {
+      const firstBtn = asideRef.current?.querySelector<HTMLElement>("button:not([disabled]), a[href]");
+      firstBtn?.focus();
+    }, 40);
     return () => {
+      clearTimeout(timer);
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
+      previousFocusRef.current?.focus();
     };
   }, [drawerOpen, setDrawerOpen]);
 
@@ -75,6 +103,7 @@ export function BagDrawer() {
             className="fixed inset-0 z-50 bg-[#0e1220]/45 backdrop-blur-[3px]"
           />
           <motion.aside
+            ref={asideRef}
             role="dialog"
             aria-modal="true"
             aria-label="Shopping bag"
@@ -226,7 +255,7 @@ export function BagDrawer() {
                                   type="button"
                                   onClick={() => decrementKey(it.key)}
                                   aria-label={`Remove one ${it.product.name}`}
-                                  className="w-8 h-8 rounded-full grid place-items-center hover:bg-surface cursor-pointer"
+                                  className="w-9 h-9 rounded-full grid place-items-center hover:bg-surface cursor-pointer"
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>
@@ -238,7 +267,7 @@ export function BagDrawer() {
                                   disabled={soldOut || it.qty >= available || it.qty >= 10}
                                   onClick={() => incrementKey(it.key)}
                                   aria-label={`Add one ${it.product.name}`}
-                                  className="w-8 h-8 rounded-full grid place-items-center hover:bg-surface cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                  className="w-9 h-9 rounded-full grid place-items-center hover:bg-surface cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
                                 </button>
@@ -249,7 +278,7 @@ export function BagDrawer() {
                                   type="button"
                                   onClick={() => removeKey(it.key)}
                                   aria-label={`Delete ${it.product.name}`}
-                                  className="w-8 h-8 rounded-full grid place-items-center text-mute hover:text-err hover:bg-[var(--err-bg)] cursor-pointer transition-colors"
+                                  className="w-9 h-9 rounded-full grid place-items-center text-mute hover:text-err hover:bg-[var(--err-bg)] cursor-pointer transition-colors"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>

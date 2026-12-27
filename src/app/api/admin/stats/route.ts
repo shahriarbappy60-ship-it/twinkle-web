@@ -28,6 +28,11 @@ export async function GET() {
           `SELECT
             COUNT(*) AS total_orders,
             SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_orders,
+            SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_orders,
+            SUM(CASE WHEN status = 'packed' THEN 1 ELSE 0 END) AS packed_orders,
+            SUM(CASE WHEN status = 'shipped' THEN 1 ELSE 0 END) AS shipped_orders,
+            SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS delivered_orders,
+            SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_orders,
             SUM(CASE WHEN status != 'cancelled' AND payment_status NOT IN ('refunded', 'failed') AND return_status NOT IN ('received_sellable', 'received_damaged') THEN total ELSE 0 END) AS total_revenue,
             SUM(CASE WHEN status != 'cancelled' AND payment_status = 'paid' AND return_status NOT IN ('received_sellable', 'received_damaged') THEN total ELSE 0 END) AS collected_revenue
            FROM orders`
@@ -35,6 +40,11 @@ export async function GET() {
         .first<{
           total_orders: number;
           pending_orders: number;
+          confirmed_orders: number;
+          packed_orders: number;
+          shipped_orders: number;
+          delivered_orders: number;
+          cancelled_orders: number;
           total_revenue: number | null;
           collected_revenue: number | null;
         }>(),
@@ -45,7 +55,7 @@ export async function GET() {
         .all<{ id: number; name: string; category: string; stock: number; price: number; image_url: string }>(),
       db
         .prepare(
-          "SELECT id, order_no, invoice_no, customer_name, phone, status, total, created_at FROM orders ORDER BY created_at DESC LIMIT 6"
+          "SELECT id, order_no, invoice_no, customer_name, phone, status, total, created_at FROM orders ORDER BY created_at DESC, id DESC LIMIT 6"
         )
         .all<{
           id: number;
@@ -70,6 +80,15 @@ export async function GET() {
           pendingOrders: orderStats?.pending_orders ?? 0,
           totalRevenue: orderStats?.total_revenue ?? 0,
           collectedRevenue: orderStats?.collected_revenue ?? 0,
+        },
+        statusCounts: {
+          all: orderStats?.total_orders ?? 0,
+          pending: orderStats?.pending_orders ?? 0,
+          confirmed: orderStats?.confirmed_orders ?? 0,
+          packed: orderStats?.packed_orders ?? 0,
+          shipped: orderStats?.shipped_orders ?? 0,
+          delivered: orderStats?.delivered_orders ?? 0,
+          cancelled: orderStats?.cancelled_orders ?? 0,
         },
         lowStock: lowStockRes.results ?? [],
         recentOrders: recentOrdersRes.results ?? [],

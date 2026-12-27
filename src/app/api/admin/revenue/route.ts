@@ -42,7 +42,13 @@ export async function GET(req: Request) {
     const rawFrom = url.searchParams.get("from");
     const rawTo = url.searchParams.get("to");
 
-    if ((rawRange ?? "").trim().toLowerCase() === "custom" && !isValidCustomDateBounds(rawFrom, rawTo)) {
+    const validRanges = new Set(["today", "7d", "month", "last_month", "all", "custom"]);
+    const normalizedRange = (rawRange ?? "").trim().toLowerCase();
+    if (normalizedRange && !validRanges.has(normalizedRange)) {
+      return jsonError("Invalid date range filter.", 400);
+    }
+
+    if (normalizedRange === "custom" && !isValidCustomDateBounds(rawFrom, rawTo)) {
       return jsonError("Please enter valid start and end dates (YYYY-MM-DD).", 400);
     }
 

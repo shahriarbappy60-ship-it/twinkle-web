@@ -1,6 +1,10 @@
-import { buildClearCookieHeader } from "@/lib/auth";
+import { assertSameOrigin, buildClearCookieHeader, bumpAdminSessionEpoch } from "@/lib/auth";
 
-export async function POST() {
+export async function POST(req: Request) {
+  const originErr = assertSameOrigin(req);
+  if (originErr) return originErr;
+
+  await bumpAdminSessionEpoch();
   return Response.json(
     { ok: true },
     {

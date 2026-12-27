@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, Gift, Printer, Square } from "lucide-react";
 import { RIBBONS } from "@/data/products";
+import { formatDhakaDate } from "@/lib/format";
 import {
   cleanBusinessProfile,
   computeCodToCollect,
@@ -21,6 +23,7 @@ export function PackingSlipDocument({
   backHref?: string;
 }) {
   const biz = cleanBusinessProfile(business);
+  const displayRef = order.invoiceNo || `TW-${order.orderNo}`;
   const ribbonObj = order.giftRibbon
     ? RIBBONS.find((r) => r.id === order.giftRibbon)
     : undefined;
@@ -33,11 +36,15 @@ export function PackingSlipDocument({
     total: order.total,
   });
   const totalQty = order.items.reduce((s, it) => s + it.qty, 0);
-  const orderDate = new Date(order.createdAt).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  const orderDate = formatDhakaDate(order.createdAt);
+
+  useEffect(() => {
+    const prev = document.title;
+    document.title = `SLIP-${displayRef}`;
+    return () => {
+      document.title = prev;
+    };
+  }, [displayRef]);
 
   return (
     <div className="min-h-screen bg-bg print:bg-white py-6 px-3 sm:px-6 print:p-0">
@@ -62,7 +69,7 @@ export function PackingSlipDocument({
       </div>
 
       {/* A4 Packing Slip */}
-      <article className="print-sheet max-w-[794px] mx-auto bg-white text-[#1b2238] border border-black/10 rounded-2xl shadow-[var(--shadow-sm)] p-5 sm:p-10 print:border-0 print:rounded-none print:shadow-none print:p-0 print:max-w-none">
+      <article className="print-sheet max-w-[794px] mx-auto bg-white text-[#1b2238] border border-black/10 rounded-2xl shadow-[var(--shadow-sm)] p-5 sm:p-10 print:border-0 print:rounded-none print:shadow-none print:p-0 print:max-w-none print:overflow-visible">
         {/* Header */}
         <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b-2 border-[#1b2238]">
           <div className="flex items-start gap-3">
@@ -77,6 +84,7 @@ export function PackingSlipDocument({
               </p>
               {biz.address && <p className="whitespace-pre-line">{biz.address}</p>}
               {biz.phone && <p className="tabular-nums">Phone: {biz.phone}</p>}
+              {biz.email && <p>{biz.email}</p>}
               {biz.dbid && <p className="tabular-nums">DBID: {biz.dbid}</p>}
             </div>
           </div>
@@ -85,14 +93,18 @@ export function PackingSlipDocument({
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#485b95]">
               Packing Slip
             </p>
-            <p className="text-lg font-bold tabular-nums">
-              {order.invoiceNo || `TW-${order.orderNo}`}
-            </p>
+            <p className="text-lg font-bold tabular-nums">{displayRef}</p>
             <p className="text-xs text-[#4a5572] tabular-nums">
               Order Ref: <strong className="text-[#1b2238]">TW-{order.orderNo}</strong> &middot; {orderDate}
             </p>
           </div>
         </header>
+
+        {order.status === "cancelled" && (
+          <div className="print-badge mt-4 rounded-xl border-2 border-[#c53030] bg-[#fdecec] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#c53030]">
+            Cancelled order — do not pack or dispatch
+          </div>
+        )}
 
         {/* Recipient + COD Box */}
         <section className="grid sm:grid-cols-[1.25fr_0.9fr] gap-5 py-6 border-b border-[#d8dfee] items-stretch">
@@ -120,7 +132,7 @@ export function PackingSlipDocument({
             }
           >
             <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#58627e]">
-              COD Amount to Collect
+              {cod.isCod ? "COD Amount to Collect" : "Amount to Collect"}
             </p>
             <p className="text-3xl font-bold tabular-nums text-[#1b2238] mt-1">
               <Price amount={cod.amount} />
@@ -148,19 +160,19 @@ export function PackingSlipDocument({
                 </span>
               )}
             </div>
-            {order.giftNote && (
+            {order.giftNote?.trim() && (
               <div className="pt-1 text-sm text-[#1b2238]">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#58627e] block">
                   Gift Note
                 </span>
-                <p className="mt-0.5 whitespace-pre-line font-medium">“{order.giftNote}”</p>
+                <p className="mt-0.5 whitespace-pre-line font-medium">“{order.giftNote.trim()}”</p>
               </div>
             )}
           </section>
         )}
 
         {/* Pack Checklist */}
-        <section className="py-6 overflow-x-auto">
+        <section className="py-6 overflow-x-auto print:overflow-visible">
           <div className="flex items-center justify-between mb-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#58627e]">
               Items to Pack

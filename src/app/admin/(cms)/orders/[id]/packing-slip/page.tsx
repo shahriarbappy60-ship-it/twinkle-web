@@ -4,9 +4,9 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AdminOrderDTO, BusinessProfile } from "@/lib/db";
-import { InvoiceDocument } from "@/components/order/InvoiceDocument";
+import { PackingSlipDocument } from "@/components/order/PackingSlipDocument";
 
-export default function AdminInvoicePage({
+export default function AdminPackingSlipPage({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -23,7 +23,7 @@ export default function AdminInvoicePage({
       .then(async (res) => {
         if (cancelled) return;
         if (res.status === 401) {
-          router.replace("/admin/login");
+          window.location.replace("/admin/login");
           return;
         }
         if (!res.ok) {
@@ -53,7 +53,7 @@ export default function AdminInvoicePage({
   if (state === "loading") {
     return (
       <div className="max-w-[540px] mx-auto px-4 py-20 text-center text-sm text-mute">
-        Loading invoice...
+        Loading packing slip...
       </div>
     );
   }
@@ -61,7 +61,7 @@ export default function AdminInvoicePage({
   if (state === "error" || !order) {
     return (
       <div className="max-w-[520px] mx-auto px-4 py-20 text-center space-y-4">
-        <p className="text-sm text-mute">Could not load this invoice.</p>
+        <p className="text-sm text-mute">Could not load this packing slip.</p>
         <Link
           href="/admin/orders"
           className="h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center"
@@ -72,39 +72,5 @@ export default function AdminInvoicePage({
     );
   }
 
-  return (
-    <InvoiceDocument
-      invoice={{
-        invoiceNo: order.invoiceNo || undefined,
-        orderNo: order.orderNo,
-        date: new Date(order.createdAt).toLocaleDateString("en-GB", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }),
-        status: order.status,
-        paymentMethod: order.pay,
-        paymentStatus: order.paymentStatus,
-        customerName: order.name,
-        customerPhone: order.phone,
-        customerAddress: order.addr,
-        area: order.area,
-        items: order.items.map((it) => ({
-          name: it.name,
-          size: it.size,
-          qty: it.qty,
-          price: it.price,
-          isGift: it.isGift,
-        })),
-        subtotal: order.sub,
-        deliveryFee: order.delivery,
-        total: order.total,
-        giftRibbon: order.giftRibbon,
-        giftNote: order.giftNote,
-      }}
-      business={business}
-      backHref="/admin/orders"
-      backLabel="Back to orders"
-    />
-  );
+  return <PackingSlipDocument order={order} business={business} backHref={`/admin/orders?open=${order.id}`} />;
 }

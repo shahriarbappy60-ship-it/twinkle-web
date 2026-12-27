@@ -118,7 +118,7 @@ export default function GiftBoxPage() {
   const canCommit = chosen.length > 0 && itemsMissingSelection.length === 0;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 md:px-6 pt-8 pb-24 md:pb-12">
+    <div className="max-w-[1200px] mx-auto px-4 md:px-6 pt-8 pb-36 md:pb-12">
       <div className="flex items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.08em] text-brand-cta">
@@ -138,6 +138,23 @@ export default function GiftBoxPage() {
       </div>
 
       <div className="grid lg:grid-cols-[1.35fr_0.85fr] gap-8 items-start">
+        {eligible.length === 0 ? (
+          <div className="rounded-3xl bg-surface border border-line p-10 text-center space-y-3">
+            <p className="font-display font-semibold text-xl">
+              No eligible gift items for this age right now
+            </p>
+            <p className="text-sm text-mute">
+              Try picking another age group to build your gift box.
+            </p>
+            <button
+              type="button"
+              onClick={resetGiftStep}
+              className="mt-2 h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer"
+            >
+              Change age
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
           {eligible.map((p) => {
             const on = gift.ids.includes(p.id);
@@ -166,7 +183,7 @@ export default function GiftBoxPage() {
                     className={cn("w-full h-full object-cover art-img", soldOut && "opacity-60")}
                   />
                   {soldOut && (
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-ink/80 text-white text-[10px] font-bold uppercase tracking-wide">
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#0e1220]/85 text-white text-[10px] font-bold uppercase tracking-wide">
                       Sold out
                     </span>
                   )}
@@ -184,8 +201,9 @@ export default function GiftBoxPage() {
             );
           })}
         </div>
+        )}
 
-        <aside className="lg:sticky lg:top-24 rounded-3xl bg-surface border border-line p-5 shadow-[var(--shadow-sm)] flex flex-col gap-5">
+        <aside id="gift-box-summary" className="lg:sticky lg:top-24 rounded-3xl bg-surface border border-line p-5 shadow-[var(--shadow-sm)] flex flex-col gap-5">
           <div
             className="h-2.5 rounded-full transition-colors duration-300"
             style={{ backgroundColor: ribbon.hex }}
@@ -313,7 +331,7 @@ export default function GiftBoxPage() {
               onChange={(e) => setGiftNote(e.target.value)}
               placeholder="Write a short note..."
               aria-label="Gift note"
-              className="w-full h-11 px-4 rounded-xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+              className="w-full h-11 px-4 rounded-xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
             {gift.note && (
               <div className="mt-2 px-3.5 py-2.5 rounded-xl bg-brand-soft font-note text-xl text-ink">
@@ -341,8 +359,17 @@ export default function GiftBoxPage() {
         </div>
         <button
           type="button"
-          disabled={!canCommit}
-          onClick={() => commitGiftBox()}
+          disabled={chosen.length === 0}
+          onClick={() => {
+            if (itemsMissingSelection.length > 0) {
+              document.getElementById("gift-box-summary")?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+              return;
+            }
+            commitGiftBox();
+          }}
           className="h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
         >
           {itemsMissingSelection.length > 0 ? "Pick size" : "Add box"}

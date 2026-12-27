@@ -18,9 +18,23 @@ export default function AdminProductsPage() {
   const [status, setStatus] = useState<"all" | "active" | "draft" | "low">("all");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<AdminProductDTO | null>(null);
+  const [busyIds, setBusyIds] = useState<Record<number, boolean>>({});
   const [feedback, setFeedback] = useState("");
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingEditIdRef = useRef<number | null>(null);
   const queryAppliedRef = useRef(false);
+
+  const flash = useCallback((msg: string) => {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    setFeedback(msg);
+    flashTimerRef.current = setTimeout(() => setFeedback(""), 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (queryAppliedRef.current) return;
@@ -48,16 +62,19 @@ export default function AdminProductsPage() {
   }, []);
 
   useEffect(() => {
-    if (!pendingEditIdRef.current || products.length === 0) return;
+    if (!pendingEditIdRef.current || loading) return;
     const match = products.find((p) => p.id === pendingEditIdRef.current);
     if (match) {
       setEditing(match);
       setDrawerOpen(true);
       pendingEditIdRef.current = null;
+    } else if (products.length > 0) {
+      pendingEditIdRef.current = null;
+      flash("Requested product was not found in this view.");
     }
-  }, [products]);
+  }, [products, loading, flash]);
 
-  const loadProducts = useCallback(async () => {
+  const loadProducts = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -66,55 +83,98 @@ export default function AdminProductsPage() {
       if (status !== "all") params.set("status", status);
       const res = await fetch(`/api/admin/products?${params.toString()}`, {
         cache: "no-store",
+        signal,
       });
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
+      }
       if (!res.ok) throw new Error("Failed");
       const data = (await res.json()) as { products?: AdminProductDTO[] };
       setProducts(data.products ?? []);
-    } catch {
-      setFeedback("Could not load products.");
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
+      flash("Could not load products.");
     } finally {
       setLoading(false);
     }
-  }, [category, q, status]);
+  }, [category, q, status, flash]);
 
   useEffect(() => {
-    const t = setTimeout(loadProducts, 150);
-    return () => clearTimeout(t);
+    const controller = new AbortController();
+    const t = setTimeout(() => void loadProducts(controller.signal), 150);
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
   }, [loadProducts]);
 
-  const flash = (msg: string) => {
-    setFeedback(msg);
-    setTimeout(() => setFeedback(""), 2600);
-  };
-
   const quickPatch = async (id: number, body: Record<string, unknown>, label: string) => {
-    const res = await fetch(`/api/admin/products/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      product?: AdminProductDTO;
-      error?: string;
-    };
-    if (!res.ok || !data.product) {
-      flash(data.error || "Update failed");
-      return;
+    if (busyIds[id]) return;
+    setBusyIds((prev) => ({ ...prev, [id]: true }));
+    try {
+      const res = await fetch(`/api/admin/products/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        product?: AdminProductDTO;
+        error?: string;
+      };
+      if (!res.ok || !data.product) {
+        flash(data.error || "Update failed");
+        return;
+      }
+      const updatedProduct = data.product;
+      setProducts((prev) => {
+        const mapped = prev.map((p) => (p.id === id ? updatedProduct : p));
+        if (status === "active") return mapped.filter((p) => p.active);
+        if (status === "draft") return mapped.filter((p) => !p.active);
+        if (status === "low") return mapped.filter((p) => p.active && p.stock <= 5);
+        return mapped;
+      });
+      flash(label);
+    } catch {
+      flash("Network error updating product.");
+    } finally {
+      setBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
-    const updatedProduct = data.product;
-    setProducts((prev) => prev.map((p) => (p.id === id ? updatedProduct : p)));
-    flash(label);
   };
 
   const handleDelete = async (product: AdminProductDTO) => {
+    if (busyIds[product.id]) return;
     if (!confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
-    const res = await fetch(`/api/admin/products/${product.id}`, { method: "DELETE" });
-    if (!res.ok) {
-      flash("Delete failed");
-      return;
+    setBusyIds((prev) => ({ ...prev, [product.id]: true }));
+    try {
+      const res = await fetch(`/api/admin/products/${product.id}`, { method: "DELETE" });
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
+      }
+      if (!res.ok) {
+        flash("Delete failed");
+        return;
+      }
+      setProducts((prev) => prev.filter((p) => p.id !== product.id));
+      flash(`Deleted "${product.name}"`);
+    } catch {
+      flash("Network error deleting product.");
+    } finally {
+      setBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[product.id];
+        return next;
+      });
     }
-    setProducts((prev) => prev.filter((p) => p.id !== product.id));
-    flash(`Deleted "${product.name}"`);
   };
 
   return (
@@ -134,9 +194,17 @@ export default function AdminProductsPage() {
       }
     >
       {feedback && (
-        <div className="rounded-2xl bg-brand-soft text-brand-cta px-4 py-2.5 text-xs font-semibold">
-          {feedback}
-        </div>
+        <>
+          <div className="hidden md:block rounded-2xl bg-brand-soft text-brand-cta px-4 py-2.5 text-xs font-semibold">
+            {feedback}
+          </div>
+          <div
+            role="status"
+            className="md:hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-4 z-[60] rounded-2xl bg-ink text-bg px-4 py-3 text-xs font-semibold shadow-lg text-center pointer-events-none"
+          >
+            {feedback}
+          </div>
+        </>
       )}
 
       {/* Filters */}
@@ -147,7 +215,7 @@ export default function AdminProductsPage() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search..."
+              placeholder="Search name, slug, or material..."
               className="w-full h-11 sm:h-10 pl-10 pr-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
           </div>
@@ -210,6 +278,9 @@ export default function AdminProductsPage() {
                       <img
                         src={p.image}
                         alt={p.name}
+                        onError={(e) => {
+                          e.currentTarget.src = "/brand/twinkle-mark.png";
+                        }}
                         className="w-14 h-14 rounded-2xl object-cover bg-soft shrink-0"
                       />
                       <div className="flex-1 min-w-0">
@@ -241,7 +312,7 @@ export default function AdminProductsPage() {
                           <Price amount={p.price} className="text-sm font-bold" />
                           {p.costPrice > 0 && (
                             <span className="text-[11px] text-mute tabular-nums">
-                              Cost ৳{p.costPrice}
+                              Cost <Price amount={p.costPrice} />
                             </span>
                           )}
                           <span className="px-2 py-0.5 rounded-full bg-soft text-[11px] font-semibold text-ink-soft">
@@ -286,6 +357,7 @@ export default function AdminProductsPage() {
                         <div className="inline-flex items-center gap-1 rounded-full bg-soft p-1">
                           <button
                             type="button"
+                            disabled={Boolean(busyIds[p.id]) || p.stock <= 0}
                             onClick={() =>
                               quickPatch(
                                 p.id,
@@ -294,7 +366,7 @@ export default function AdminProductsPage() {
                               )
                             }
                             aria-label="Decrease stock"
-                            className="w-7 h-7 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                            className="w-9 h-9 rounded-full hover:bg-surface grid place-items-center cursor-pointer disabled:opacity-40"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -308,6 +380,7 @@ export default function AdminProductsPage() {
                           </span>
                           <button
                             type="button"
+                            disabled={Boolean(busyIds[p.id])}
                             onClick={() =>
                               quickPatch(
                                 p.id,
@@ -316,7 +389,7 @@ export default function AdminProductsPage() {
                               )
                             }
                             aria-label="Increase stock"
-                            className="w-7 h-7 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                            className="w-9 h-9 rounded-full hover:bg-surface grid place-items-center cursor-pointer disabled:opacity-40"
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
@@ -397,6 +470,9 @@ export default function AdminProductsPage() {
                             <img
                               src={p.image}
                               alt={p.name}
+                              onError={(e) => {
+                                e.currentTarget.src = "/brand/twinkle-mark.png";
+                              }}
                               className="w-11 h-11 rounded-xl object-cover bg-soft shrink-0"
                             />
                             <div className="min-w-0">
@@ -433,7 +509,7 @@ export default function AdminProductsPage() {
                           <Price amount={p.price} className="font-bold block" />
                           {p.costPrice > 0 && (
                             <span className="text-[10.5px] text-mute tabular-nums">
-                              Cost ৳{p.costPrice}
+                              Cost <Price amount={p.costPrice} />
                             </span>
                           )}
                         </td>
@@ -574,13 +650,25 @@ export default function AdminProductsPage() {
       <ProductFormDrawer
         open={drawerOpen}
         product={editing}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => {
+          setDrawerOpen(false);
+          if (typeof window !== "undefined" && window.location.search.includes("edit=")) {
+            window.history.replaceState(null, "", "/admin/products");
+          }
+        }}
         onSaved={(saved) => {
           setProducts((prev) => {
             const exists = prev.some((x) => x.id === saved.id);
-            return exists
+            const nextList = exists
               ? prev.map((x) => (x.id === saved.id ? saved : x))
               : [saved, ...prev];
+            return nextList.filter((x) => {
+              if (category !== "All" && x.category !== category) return false;
+              if (status === "active" && !x.active) return false;
+              if (status === "draft" && x.active) return false;
+              if (status === "low" && (!x.active || x.stock > 5)) return false;
+              return true;
+            });
           });
           flash(editing ? `Updated "${saved.name}"` : `Added "${saved.name}"`);
         }}

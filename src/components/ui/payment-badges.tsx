@@ -69,25 +69,42 @@ export function PaymentLogo({
     );
   }
 
+  if (
+    normalized.includes("card") ||
+    normalized.includes("visa") ||
+    normalized.includes("mastercard")
+  ) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center justify-center gap-1 rounded-md bg-white border border-black/10 dark:border-white/15 px-1.5 h-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] shrink-0",
+          className
+        )}
+        title="Visa & Mastercard"
+      >
+        <img
+          src="/payments/visa.svg"
+          alt="Visa"
+          className="h-[10px] w-auto object-contain"
+        />
+        <span className="h-3.5 w-px bg-black/10" aria-hidden="true" />
+        <img
+          src="/payments/mastercard.svg"
+          alt="Mastercard"
+          className="h-[15px] w-auto object-contain"
+        />
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center gap-1 rounded-md bg-white border border-black/10 dark:border-white/15 px-1.5 h-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] shrink-0",
+        "inline-flex items-center justify-center rounded-md bg-soft border border-line px-2 h-8 text-[11px] font-bold text-ink-soft shrink-0",
         className
       )}
-      title="Visa & Mastercard"
     >
-      <img
-        src="/payments/visa.svg"
-        alt="Visa"
-        className="h-[10px] w-auto object-contain"
-      />
-      <span className="h-3.5 w-px bg-black/10" aria-hidden="true" />
-      <img
-        src="/payments/mastercard.svg"
-        alt="Mastercard"
-        className="h-[15px] w-auto object-contain"
-      />
+      {method}
     </span>
   );
 }

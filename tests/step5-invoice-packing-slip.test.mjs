@@ -140,6 +140,7 @@ function createStep5Db({ seedLegacyOrders = false } = {}) {
 
   sqlite.exec(readMigration("0007_step5_invoices.sql"));
   sqlite.exec(readMigration("0008_nutrition_category.sql"));
+  sqlite.exec(readMigration("0009_compliance_indexes_and_nutrition.sql"));
   return { sqlite, d1: createD1Shim(sqlite) };
 }
 

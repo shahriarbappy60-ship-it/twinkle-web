@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Copy, Download, Gift } from "lucide-react";
 import { RIBBONS } from "@/data/products";
@@ -18,7 +18,10 @@ type DisplayOrder = PublicOrderDTO | OrderRecord;
 export function OrderConfirmationClient({ token }: { token: string }) {
   const [mounted, setMounted] = useState(false);
   const [liveOrder, setLiveOrder] = useState<PublicOrderDTO | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "invalid" | "not_found">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "invalid" | "not_found" | "error">(
+    "loading"
+  );
+  const [retrySeq, setRetrySeq] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const orders = useTwinkleStore((s) => s.orders);
@@ -30,6 +33,10 @@ export function OrderConfirmationClient({ token }: { token: string }) {
 
   const validToken = trackTokenSchema.safeParse(token);
   const cleanToken = validToken.success ? validToken.data : "";
+
+  const loadConfirmation = useCallback(() => {
+    setRetrySeq((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     if (!cleanToken) {
@@ -55,15 +62,15 @@ export function OrderConfirmationClient({ token }: { token: string }) {
           setState("not_found");
           return;
         }
-        setState("ready"); // Allow local fallback match if available cleanly
+        setState("error");
       })
       .catch(() => {
-        if (!cancelled) setState("ready");
+        if (!cancelled) setState("error");
       });
     return () => {
       cancelled = true;
     };
-  }, [cleanToken]);
+  }, [cleanToken, retrySeq]);
 
   const localFallback =
     mounted && cleanToken ? orders.find((o) => o.accessToken === cleanToken) : undefined;
@@ -115,11 +122,52 @@ export function OrderConfirmationClient({ token }: { token: string }) {
     );
   }
 
+  if (state === "error" && !order) {
+    return (
+      <div className="max-w-[520px] mx-auto px-4 pt-14 pb-16 text-center">
+        <div className="rounded-[2rem] bg-surface border border-line p-9 shadow-[var(--shadow-sm)] space-y-4">
+          <h1 className="font-display font-semibold text-2xl">Could not load order</h1>
+          <p className="text-sm text-mute">
+            Connection interrupted while loading your confirmation. Please retry or check Track Order.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={loadConfirmation}
+              className="h-11 px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
+            <Link
+              href="/track"
+              className="h-11 px-6 rounded-full bg-soft text-sm font-semibold inline-flex items-center"
+            >
+              Track manually
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (state === "loading" && !order) {
+    return (
+      <div className="max-w-[540px] mx-auto px-4 pt-14 pb-16 text-center">
+        <div className="rounded-[2rem] bg-surface border border-line p-8 sm:p-9 shadow-[var(--shadow-sm)] space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-soft animate-pulse" />
+          <div className="h-7 w-48 mx-auto rounded-full bg-soft animate-pulse" />
+          <p className="text-sm text-mute">Loading order confirmation...</p>
+        </div>
+      </div>
+    );
+  }
+
   const ribbonObj = order?.giftRibbon
     ? RIBBONS.find((r) => r.id === order.giftRibbon)
     : undefined;
-  const maskedPhone = order?.phone ? maskBDPhone(order.phone) : "";
-  const maskedAddr = order?.addr ? maskAddress(order.addr) : "";
+  // liveOrder from API already arrives masked; mask only unmasked localFallback
+  const maskedPhone = liveOrder ? liveOrder.phone : order?.phone ? maskBDPhone(order.phone) : "";
+  const maskedAddr = liveOrder ? (liveOrder.addr ?? "") : order?.addr ? maskAddress(order.addr) : "";
   const paySummary = order
     ? computeInvoicePaymentSummary({
         paymentMethod: order.pay,
@@ -129,13 +177,17 @@ export function OrderConfirmationClient({ token }: { token: string }) {
       })
     : null;
 
-  const copyTrackingLink = () => {
+  const copyTrackingLink = async () => {
     if (typeof window === "undefined") return;
     const link = `${window.location.origin}/track?token=${encodeURIComponent(cleanToken)}`;
-    navigator.clipboard?.writeText(link);
-    setCopied(true);
-    showToast({ message: "Private tracking link copied" });
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard?.writeText(link);
+      setCopied(true);
+      showToast({ message: "Private tracking link copied" });
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast({ message: "Could not copy link automatically" });
+    }
   };
 
   return (
@@ -144,7 +196,7 @@ export function OrderConfirmationClient({ token }: { token: string }) {
         <span className="w-14 h-14 mx-auto rounded-2xl bg-brand-soft text-brand-cta grid place-items-center mb-4">
           <DaisyMark className="w-7 h-7" />
         </span>
-        <h1 className="font-display font-semibold text-3xl">Order saved</h1>
+        <h1 className="font-display font-semibold text-3xl">Order confirmed</h1>
         {order ? (
           <div className="mt-2 text-sm text-mute space-y-0.5">
             <p>
@@ -180,7 +232,7 @@ export function OrderConfirmationClient({ token }: { token: string }) {
                       paySummary.tone === "paid"
                         ? "bg-ok/15 text-ok"
                         : paySummary.tone === "due"
-                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
                           : "bg-surface text-mute"
                     }`}
                   >

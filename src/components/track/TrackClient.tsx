@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Download, Gift } from "lucide-react";
 import { RIBBONS } from "@/data/products";
+import { formatDhakaDate } from "@/lib/format";
 import { computeInvoicePaymentSummary } from "@/lib/invoice";
-import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import { trackSchema, trackTokenSchema } from "@/lib/validation";
 import { useTwinkleStore, type OrderRecord } from "@/store/useTwinkleStore";
 import { FootprintMark } from "@/components/ui/brand-marks";
@@ -14,6 +14,7 @@ import { Price } from "@/components/ui/price";
 
 type TrackedOrder = OrderRecord & {
   status?: string;
+  returnStatus?: string;
   paymentStatus?: string;
   invoicePath?: string;
   events?: { status: string; note: string; at: string }[];
@@ -23,6 +24,7 @@ const STEPS = [
   { key: "pending", label: "Placed" },
   { key: "confirmed", label: "Confirmed" },
   { key: "packed", label: "Packed" },
+  { key: "shipped", label: "Shipped" },
   { key: "delivered", label: "Delivered" },
 ];
 
@@ -31,10 +33,11 @@ function stepIndexForStatus(status?: string): number {
     case "confirmed":
       return 1;
     case "packed":
-    case "shipped":
       return 2;
-    case "delivered":
+    case "shipped":
       return 3;
+    case "delivered":
+      return 4;
     case "cancelled":
       return -1;
     default:
@@ -105,6 +108,9 @@ export function TrackClient() {
       return;
     }
 
+    if (tokenParam) {
+      router.replace("/track", { scroll: false });
+    }
     setError("");
     setLoading(true);
     try {
@@ -142,14 +148,12 @@ export function TrackClient() {
     ? RIBBONS.find((r) => r.id === found.giftRibbon)
     : undefined;
   const badgeText =
-    found?.status === "shipped"
-      ? "Shipped"
-      : found?.status === "cancelled"
-        ? "Cancelled"
-        : STEPS[Math.max(0, activeIdx)]?.label ?? "Placed";
+    found?.status === "cancelled"
+      ? "Cancelled"
+      : STEPS[Math.max(0, activeIdx)]?.label ?? "Placed";
 
-  const maskedPhone = found?.phone ? maskBDPhone(found.phone) : "";
-  const maskedAddr = found?.addr ? maskAddress(found.addr) : "";
+  const maskedPhone = found?.phone ?? "";
+  const maskedAddr = found?.addr ?? "";
   const invoiceHref =
     tokenParam && trackTokenSchema.safeParse(tokenParam).success
       ? `/order/${encodeURIComponent(tokenParam)}/invoice`
@@ -198,6 +202,7 @@ export function TrackClient() {
 
       <form
         onSubmit={onSubmit}
+        noValidate
         className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)] space-y-4"
       >
         <input
@@ -237,17 +242,24 @@ export function TrackClient() {
               )}
               <p className="text-xs text-mute">{found.date}</p>
             </div>
-            <span
-              className={
-                found.status === "cancelled"
-                  ? "px-3 py-1 rounded-full bg-err/10 text-err text-xs font-bold"
-                  : found.status === "delivered"
-                    ? "px-3 py-1 rounded-full bg-ok/10 text-ok text-xs font-bold"
-                    : "px-3 py-1 rounded-full bg-brand-soft text-brand-cta text-xs font-bold"
-              }
-            >
-              {badgeText}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={
+                  found.status === "cancelled"
+                    ? "px-3 py-1 rounded-full bg-err/10 text-err text-xs font-bold"
+                    : found.status === "delivered"
+                      ? "px-3 py-1 rounded-full bg-ok/10 text-ok text-xs font-bold"
+                      : "px-3 py-1 rounded-full bg-brand-soft text-brand-cta text-xs font-bold"
+                }
+              >
+                {badgeText}
+              </span>
+              {found.returnStatus && found.returnStatus !== "none" && (
+                <span className="px-2.5 py-1 rounded-full bg-soft border border-line text-[11px] font-bold uppercase tracking-wide text-mute">
+                  Return: {found.returnStatus.replace(/_/g, " ")}
+                </span>
+              )}
+            </div>
           </div>
 
           {(maskedPhone || maskedAddr) && (
@@ -259,7 +271,7 @@ export function TrackClient() {
           )}
 
           {found.status !== "cancelled" && (
-            <div className="mt-6 grid grid-cols-4 gap-2 text-center">
+            <div className="mt-6 grid grid-cols-5 gap-1.5 sm:gap-2 text-center">
               {STEPS.map((step, i) => {
                 const done = i <= activeIdx;
                 return (
@@ -326,10 +338,7 @@ export function TrackClient() {
                 <li key={i} className="flex justify-between gap-2">
                   <span>{ev.note || ev.status}</span>
                   <span className="shrink-0 tabular-nums">
-                    {new Date(ev.at).toLocaleDateString("en-GB", {
-                      day: "numeric",
-                      month: "short",
-                    })}
+                    {formatDhakaDate(ev.at)}
                   </span>
                 </li>
               ))}
@@ -344,9 +353,9 @@ export function TrackClient() {
                   className={`ml-2 inline-block text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${
                     paySummary.tone === "paid"
                       ? "bg-ok/15 text-ok"
-                      : paySummary.tone === "due"
-                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                        : "bg-soft text-mute"
+                        : paySummary.tone === "due"
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                          : "bg-soft text-mute"
                   }`}
                 >
                   {paySummary.stampLabel}

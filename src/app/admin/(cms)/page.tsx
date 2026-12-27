@@ -59,6 +59,7 @@ function formatShortDate(iso: string): string {
 
 export default function AdminOverviewPage() {
   const [data, setData] = useState<StatsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [todayLabel, setTodayLabel] = useState("");
 
@@ -72,13 +73,29 @@ export default function AdminOverviewPage() {
         timeZone: "Asia/Dhaka",
       })
     );
+    let cancelled = false;
     fetch("/api/admin/stats", { cache: "no-store" })
       .then(async (res) => {
+        if (cancelled) return null;
+        if (res.status === 401) {
+          window.location.replace("/admin/login");
+          return null;
+        }
         if (!res.ok) throw new Error("Failed");
         return res.json() as Promise<StatsPayload>;
       })
-      .then(setData)
-      .catch(() => setError("Could not load overview metrics."));
+      .then((json) => {
+        if (!cancelled && json) setData(json);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load overview metrics.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const totalRev = data?.stats.totalRevenue ?? 0;
@@ -142,11 +159,11 @@ export default function AdminOverviewPage() {
         </Link>
 
         <Link
-          href="/admin/revenue"
+          href="/admin/revenue?range=all"
           className="min-w-0 rounded-2xl bg-surface border border-line hover:border-ok/50 p-4 sm:p-5 shadow-[var(--shadow-xs)] transition-all active:scale-[0.99] flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-mute truncate">Revenue</span>
+            <span className="text-xs font-semibold text-mute truncate">All-time revenue</span>
             <span className="w-8 h-8 rounded-xl bg-ok/12 text-ok grid place-items-center shrink-0">
               <TrendingUp className="w-4 h-4" />
             </span>
@@ -239,17 +256,25 @@ export default function AdminOverviewPage() {
             </Link>
           </div>
 
-          {!data || recentOrders.length === 0 ? (
+          {loading ? (
+            <div className="flex-1 grid place-items-center py-10 text-sm text-mute">
+              Loading orders...
+            </div>
+          ) : error ? (
+            <div className="flex-1 grid place-items-center py-10 text-sm text-err">
+              Could not load recent orders.
+            </div>
+          ) : !data || recentOrders.length === 0 ? (
             <div className="flex-1 grid place-items-center py-10 text-sm text-mute">
               No orders yet.
             </div>
           ) : (
-            <ul className="divide-y divide-line flex-1 flex flex-col">
+            <ul className="divide-y divide-line">
               {recentOrders.map((o) => {
                 const badgeClass =
                   ORDER_BADGE_TONE[o.status] ?? "bg-soft text-mute";
                 return (
-                  <li key={o.id} className="flex-1 flex">
+                  <li key={o.id}>
                     <Link
                       href={`/admin/orders?open=${o.id}`}
                       className="w-full py-3 -mx-2 px-2 rounded-xl flex items-center justify-between gap-3 hover:bg-soft/60 transition-colors"
@@ -296,14 +321,22 @@ export default function AdminOverviewPage() {
             </Link>
           </div>
 
-          {!data || lowStock.length === 0 ? (
+          {loading ? (
+            <div className="flex-1 grid place-items-center py-10 text-sm text-mute">
+              Loading inventory...
+            </div>
+          ) : error ? (
+            <div className="flex-1 grid place-items-center py-10 text-sm text-err">
+              Could not load stock alerts.
+            </div>
+          ) : !data || lowStock.length === 0 ? (
             <div className="flex-1 grid place-items-center py-10 text-sm text-mute">
               All products stocked.
             </div>
           ) : (
-            <ul className="divide-y divide-line flex-1 flex flex-col">
+            <ul className="divide-y divide-line">
               {lowStock.map((p) => (
-                <li key={p.id} className="flex-1 flex">
+                <li key={p.id}>
                   <Link
                     href={`/admin/products?edit=${p.id}`}
                     className="w-full py-2.5 -mx-2 px-2 rounded-xl flex items-center gap-3 hover:bg-soft/60 transition-colors"
@@ -311,6 +344,9 @@ export default function AdminOverviewPage() {
                     <img
                       src={p.image_url}
                       alt={p.name}
+                      onError={(e) => {
+                        e.currentTarget.src = "/brand/twinkle-mark.png";
+                      }}
                       className="w-10 h-10 rounded-xl object-cover bg-soft ring-1 ring-black/5 dark:ring-white/10 dark:brightness-95 shrink-0"
                     />
                     <div className="flex-1 min-w-0">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -22,15 +22,25 @@ export function ShopClient() {
   const params = useSearchParams();
   const [filterOpen, setFilterOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const wishCount = useTwinkleStore((s) => s.wish.length);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
+  const filterDrawerRef = useRef<HTMLElement>(null);
+  const wish = useTwinkleStore((s) => s.wish);
   const products = useCatalogStore((s) => s.products);
   const loaded = useCatalogStore((s) => s.loaded);
   const error = useCatalogStore((s) => s.error);
   const refresh = useCatalogStore((s) => s.refresh);
+  const wishCount = loaded
+    ? wish.filter((id) => products.some((p) => p.id === id)).length
+    : wish.length;
 
   const cat = (params.get("c") || "") as CategoryName | "";
   const sub = params.get("sub") || "all";
-  const age = params.get("a") ?? "";
+  const rawAge = params.get("a") ?? "";
+  const parsedAge = rawAge !== "" ? Number(rawAge) : NaN;
+  const age =
+    Number.isInteger(parsedAge) && parsedAge >= 0 && parsedAge < AGES.length
+      ? String(parsedAge)
+      : "";
   const sort = params.get("s") || "";
   const q = params.get("q") || "";
   const [searchDraft, setSearchDraft] = useState(q);
@@ -45,15 +55,65 @@ export function ShopClient() {
 
   const effectiveQ = filterOpen ? searchDraft : q;
 
-  const updateParams = (patch: Record<string, string>) => {
-    const next = new URLSearchParams(params.toString());
-    for (const [k, v] of Object.entries(patch)) {
-      if (!v) next.delete(k);
-      else next.set(k, v);
-    }
-    const qs = next.toString();
-    router.replace(`/shop${qs ? `?${qs}` : ""}`, { scroll: false });
-  };
+  const updateParams = useCallback(
+    (patch: Record<string, string>) => {
+      const next = new URLSearchParams(params.toString());
+      for (const [k, v] of Object.entries(patch)) {
+        if (!v) next.delete(k);
+        else next.set(k, v);
+      }
+      const qs = next.toString();
+      router.replace(`/shop${qs ? `?${qs}` : ""}`, { scroll: false });
+    },
+    [params, router]
+  );
+
+  useEffect(() => {
+    if (!filterOpen || searchDraft === q) return;
+    const timer = setTimeout(() => {
+      updateParams({ q: searchDraft });
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [filterOpen, searchDraft, q, updateParams]);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const triggerEl = filterTriggerRef.current;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFilterOpen(false);
+      } else if (e.key === "Tab" && filterDrawerRef.current) {
+        const focusable = Array.from(
+          filterDrawerRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    const timer = setTimeout(() => {
+      const closeBtn = filterDrawerRef.current?.querySelector<HTMLElement>("button:not([disabled])");
+      closeBtn?.focus();
+    }, 40);
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+      triggerEl?.focus();
+    };
+  }, [filterOpen]);
 
   const filtered = useMemo(() => {
     const clean = effectiveQ.trim().toLowerCase();
@@ -103,6 +163,7 @@ export function ShopClient() {
           </Link>
 
           <button
+            ref={filterTriggerRef}
             type="button"
             onClick={() => setFilterOpen(true)}
             className="h-11 px-4 rounded-full bg-surface border border-line-strong text-sm font-semibold inline-flex items-center gap-2 hover:border-brand-cta transition-colors cursor-pointer"
@@ -266,6 +327,7 @@ export function ShopClient() {
               className="fixed inset-0 z-50 bg-[#0e1220]/45 backdrop-blur-[3px]"
             />
             <motion.aside
+              ref={filterDrawerRef}
               role="dialog"
               aria-modal="true"
               aria-label="Filter products"
@@ -296,9 +358,7 @@ export function ShopClient() {
                   type="search"
                   value={searchDraft}
                   onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setSearchDraft(nextVal);
-                    updateParams({ q: nextVal });
+                    setSearchDraft(e.target.value);
                   }}
                   placeholder="cotton, towel, bunny..."
                   className="mt-2 w-full h-11 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"

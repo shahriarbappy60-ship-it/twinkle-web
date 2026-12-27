@@ -135,7 +135,7 @@ export function InvoiceDocument({
       </p>
 
       {/* A4 Sheet (also crisp mobile card view) */}
-      <article className="print-sheet max-w-[794px] mx-auto bg-white text-[#1b2238] border border-[#dce3f0] rounded-2xl overflow-hidden shadow-[var(--shadow-sm)] print:border-0 print:rounded-none print:shadow-none print:max-w-none">
+      <article className="print-sheet max-w-[794px] mx-auto bg-white text-[#1b2238] border border-[#dce3f0] rounded-2xl overflow-hidden print:overflow-visible shadow-[var(--shadow-sm)] print:border-0 print:rounded-none print:shadow-none print:max-w-none">
         {/* Top brand accent stripe */}
         <div
           className="print-badge h-2 w-full"
@@ -144,7 +144,7 @@ export function InvoiceDocument({
           }}
         />
 
-        <div className="p-4 sm:p-10 print:p-2">
+        <div className="p-4 sm:p-10 print:p-0">
           {/* Header */}
           <header className="pb-5 sm:pb-6 border-b border-[#dde3f0] space-y-4 sm:space-y-0 sm:flex sm:items-start sm:justify-between sm:gap-6 print:flex print:items-start print:justify-between print:gap-6 print:space-y-0">
             <div className="flex items-start gap-3">
@@ -169,6 +169,9 @@ export function InvoiceDocument({
                   <p className="text-[11.5px] sm:text-xs text-[#4a5572] tabular-nums">
                     Phone: {biz.phone}
                   </p>
+                )}
+                {biz.email && (
+                  <p className="text-[11.5px] sm:text-xs text-[#4a5572]">{biz.email}</p>
                 )}
                 {biz.dbid && (
                   <p className="text-[11.5px] sm:text-xs text-[#4a5572] tabular-nums">
@@ -388,9 +391,9 @@ export function InvoiceDocument({
                       {ribbonObj.label} ribbon
                     </p>
                   )}
-                  {invoice.giftNote && (
+                  {invoice.giftNote?.trim() && (
                     <p className="text-sm text-[#1b2238] pt-0.5 whitespace-pre-line">
-                      “{invoice.giftNote}”
+                      “{invoice.giftNote.trim()}”
                     </p>
                   )}
                 </div>

@@ -59,9 +59,27 @@ export default function AdminRevenuePage() {
     return `${today.slice(0, 8)}01`;
   });
   const [toDate, setToDate] = useState<string>(() => getTodayBdtYmd());
+  const [urlHydrated, setUrlHydrated] = useState(false);
   const [data, setData] = useState<RevenueApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const r = (params.get("range") ?? "").trim().toLowerCase();
+    if (r === "today" || r === "7d" || r === "month" || r === "last_month" || r === "all" || r === "custom") {
+      setRange(r);
+    }
+    const f = params.get("from") ?? "";
+    const t = params.get("to") ?? "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(f)) setFromDate(f);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) setToDate(t);
+    setUrlHydrated(true);
+  }, []);
+
+  const validCustomRange =
+    range !== "custom" ||
+    (/^\d{4}-\d{2}-\d{2}$/.test(fromDate) && /^\d{4}-\d{2}-\d{2}$/.test(toDate));
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -73,25 +91,44 @@ export default function AdminRevenuePage() {
     return params.toString();
   }, [range, fromDate, toDate]);
 
-  const loadRevenue = useCallback(async () => {
+  useEffect(() => {
+    if (!urlHydrated) return;
+    window.history.replaceState(null, "", `/admin/revenue?${queryString}`);
+  }, [urlHydrated, queryString]);
+
+  const loadRevenue = useCallback(async (signal?: AbortSignal) => {
+    if (!urlHydrated) return;
+    if (!validCustomRange) {
+      setError("Select both start and end dates for custom range.");
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
       const res = await fetch(`/api/admin/revenue?${queryString}`, {
         cache: "no-store",
+        signal,
       });
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
+      }
       if (!res.ok) throw new Error("Failed");
       const json = (await res.json()) as RevenueApiResponse;
       setData(json);
-    } catch {
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
       setError("Could not load revenue summary. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [queryString]);
+  }, [urlHydrated, validCustomRange, queryString]);
 
   useEffect(() => {
-    void loadRevenue();
+    const controller = new AbortController();
+    void loadRevenue(controller.signal);
+    return () => controller.abort();
   }, [loadRevenue]);
 
   const handleExportCsv = () => {
@@ -108,7 +145,7 @@ export default function AdminRevenuePage() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
 
   const s = data?.summary;
@@ -341,7 +378,9 @@ export default function AdminRevenuePage() {
             </div>
             <div className="flex justify-between gap-3 pt-2 border-t border-line">
               <span className="font-bold">
-                {s?.profitIncomplete ? "Estimated profit (incomplete)" : "Estimated profit"}
+                {s?.profitIncomplete
+                  ? "Est. profit (Subtotal − cost, incomplete)"
+                  : "Est. profit (Subtotal − cost)"}
               </span>
               <Price amount={s?.estimatedProfit ?? 0} className={cn("font-bold", s?.profitIncomplete ? "text-amber-600 dark:text-amber-400" : "text-brand-cta")} />
             </div>

@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { assertSameOrigin, requireAdmin } from "@/lib/auth";
 import {
   canTransitionOrderStatus,
   canTransitionReturnStatus,
@@ -163,6 +163,8 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const originErr = assertSameOrigin(req);
+  if (originErr) return originErr;
   const authErr = await requireAdmin();
   if (authErr) return authErr;
 
@@ -246,7 +248,13 @@ export async function PATCH(
                    AND o.status IN ('pending', 'confirmed', 'packed')
                    AND (
                      oi.variant_id = product_variants.id
-                     OR (oi.variant_id IS NULL AND oi.product_id = product_variants.product_id AND oi.size = product_variants.size)
+                     OR (
+                       (oi.variant_id IS NULL OR NOT EXISTS (
+                         SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                       ))
+                       AND oi.product_id = product_variants.product_id
+                       AND oi.size = product_variants.size
+                     )
                    )
                ), 0),
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -256,7 +264,13 @@ export async function PATCH(
                JOIN orders o ON o.id = oi.order_id
                JOIN product_variants pv ON (
                  pv.id = oi.variant_id
-                 OR (oi.variant_id IS NULL AND pv.product_id = oi.product_id AND pv.size = oi.size)
+                 OR (
+                   (oi.variant_id IS NULL OR NOT EXISTS (
+                     SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                   ))
+                   AND pv.product_id = oi.product_id
+                   AND pv.size = oi.size
+                 )
                )
                WHERE oi.order_id = ?
                  AND o.restocked = 0
@@ -346,7 +360,13 @@ export async function PATCH(
                    AND o.return_status IN ('none', 'requested')
                    AND (
                      oi.variant_id = product_variants.id
-                     OR (oi.variant_id IS NULL AND oi.product_id = product_variants.product_id AND oi.size = product_variants.size)
+                     OR (
+                       (oi.variant_id IS NULL OR NOT EXISTS (
+                         SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                       ))
+                       AND oi.product_id = product_variants.product_id
+                       AND oi.size = product_variants.size
+                     )
                    )
                ), 0),
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -356,7 +376,13 @@ export async function PATCH(
                JOIN orders o ON o.id = oi.order_id
                JOIN product_variants pv ON (
                  pv.id = oi.variant_id
-                 OR (oi.variant_id IS NULL AND pv.product_id = oi.product_id AND pv.size = oi.size)
+                 OR (
+                   (oi.variant_id IS NULL OR NOT EXISTS (
+                     SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                   ))
+                   AND pv.product_id = oi.product_id
+                   AND pv.size = oi.size
+                 )
                )
                WHERE oi.order_id = ?
                  AND o.restocked = 0
@@ -457,6 +483,7 @@ export async function PATCH(
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
            WHERE id = ?
              AND status = ?
+             AND payment_status = ?
              AND return_status = ?`
         )
         .bind(
@@ -466,6 +493,7 @@ export async function PATCH(
           nextNote,
           id,
           existing.status,
+          existing.payment_status,
           existing.return_status
         ),
     ];

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Gift, HeartHandshake, Home, LayoutGrid, ShoppingBag } from "lucide-react";
+import { useCatalogStore } from "@/store/useCatalogStore";
 import { getValidCartEntries, useTwinkleStore } from "@/store/useTwinkleStore";
 import { cn } from "@/lib/cn";
 
@@ -18,13 +19,14 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const cart = useTwinkleStore((s) => s.cart);
+  const products = useCatalogStore((s) => s.products);
   const drawerOpen = useTwinkleStore((s) => s.drawerOpen);
   const setDrawerOpen = useTwinkleStore((s) => s.setDrawerOpen);
 
   useEffect(() => setMounted(true), []);
 
   const count = mounted
-    ? getValidCartEntries(cart).reduce((sum, it) => sum + it.qty, 0)
+    ? getValidCartEntries(cart, products).reduce((sum, it) => sum + it.qty, 0)
     : 0;
 
   return (

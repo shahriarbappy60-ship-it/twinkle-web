@@ -16,6 +16,7 @@ import {
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Price } from "@/components/ui/price";
 import { RIBBONS } from "@/data/products";
+import { formatDhakaDate } from "@/lib/format";
 import {
   ALLOWED_RETURN_TRANSITIONS,
   ALLOWED_STATUS_TRANSITIONS,
@@ -46,6 +47,14 @@ const RETURN_LABELS: Record<ReturnStatus, string> = {
   rejected: "Rejected",
 };
 
+const RETURN_BADGE_LABELS: Record<ReturnStatus, string> = {
+  none: "",
+  requested: "Return req.",
+  received_sellable: "Returned",
+  received_damaged: "Damaged ret.",
+  rejected: "Ret. rejected",
+};
+
 const NEXT_STATUS_META: Partial<Record<OrderStatus, { next: OrderStatus; shortLabel: string; fullLabel: string }>> = {
   pending: { next: "confirmed", shortLabel: "Confirm", fullLabel: "Confirm order" },
   confirmed: { next: "packed", shortLabel: "Pack", fullLabel: "Mark as packed" },
@@ -66,8 +75,13 @@ function summarizeOrderItems(items: AdminOrderDTO["items"]): string {
   return rest > 0 ? `${head} +${rest} more` : head;
 }
 
+const PAGE_SIZE = 100;
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<AdminOrderDTO[]>([]);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [statusCounts, setStatusCounts] = useState<Partial<Record<string, number>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -76,8 +90,23 @@ export default function AdminOrdersPage() {
   const [selected, setSelected] = useState<AdminOrderDTO | null>(null);
   const [adminNote, setAdminNote] = useState("");
   const [feedback, setFeedback] = useState("");
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const lastFocusRef = useRef<HTMLElement | null>(null);
   const pendingOpenIdRef = useRef<number | null>(null);
   const queryAppliedRef = useRef(false);
+
+  const flash = useCallback((msg: string) => {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    setFeedback(msg);
+    flashTimerRef.current = setTimeout(() => setFeedback(""), 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (queryAppliedRef.current) return;
@@ -97,66 +126,159 @@ export default function AdminOrdersPage() {
   }, []);
 
   useEffect(() => {
-    if (!pendingOpenIdRef.current || orders.length === 0) return;
-    const match = orders.find((o) => o.id === pendingOpenIdRef.current);
+    if (!pendingOpenIdRef.current || loading) return;
+    const targetId = pendingOpenIdRef.current;
+    const match = orders.find((o) => o.id === targetId);
     if (match) {
       setSelected(match);
       setAdminNote(match.adminNote);
       pendingOpenIdRef.current = null;
+      return;
     }
-  }, [orders]);
+    // Deep link outside first 100 rows -> fetch that order directly
+    pendingOpenIdRef.current = null;
+    fetch(`/api/admin/orders/${targetId}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (res.status === 401) {
+          window.location.replace("/admin/login");
+          return;
+        }
+        if (!res.ok) {
+          flash("Requested order was not found.");
+          return;
+        }
+        const json = (await res.json()) as { order?: AdminOrderDTO };
+        if (json.order) {
+          setSelected(json.order);
+          setAdminNote(json.order.adminNote);
+        }
+      })
+      .catch(() => {
+        flash("Could not open requested order.");
+      });
+  }, [orders, loading, flash]);
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
+      params.set("limit", String(PAGE_SIZE));
+      params.set("offset", "0");
+      if (statusFilter !== "all") params.set("status", statusFilter);
+      if (q.trim()) params.set("q", q.trim());
+      const res = await fetch(`/api/admin/orders?${params.toString()}`, {
+        cache: "no-store",
+        signal,
+      });
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
+      }
+      if (!res.ok) throw new Error("Failed");
+      const data = (await res.json()) as {
+        orders?: AdminOrderDTO[];
+        total?: number;
+        hasMore?: boolean;
+        statusCounts?: Record<string, number>;
+      };
+      const nextOrders = data.orders ?? [];
+      setOrders(nextOrders);
+      setTotalOrders(Number(data.total ?? nextOrders.length));
+      setHasMore(Boolean(data.hasMore));
+      if (data.statusCounts) {
+        setStatusCounts(data.statusCounts);
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
+      flash("Could not load orders.");
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, q, flash]);
+
+  const loadMoreOrders = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams();
+      params.set("limit", String(PAGE_SIZE));
+      params.set("offset", String(orders.length));
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (q.trim()) params.set("q", q.trim());
       const res = await fetch(`/api/admin/orders?${params.toString()}`, {
         cache: "no-store",
       });
-      if (!res.ok) throw new Error("Failed");
-      const data = (await res.json()) as { orders?: AdminOrderDTO[] };
-      const nextOrders = data.orders ?? [];
-      setOrders(nextOrders);
-      if (statusFilter === "all" && !q.trim()) {
-        const counts: Record<string, number> = { all: nextOrders.length };
-        for (const o of nextOrders) {
-          counts[o.status] = (counts[o.status] ?? 0) + 1;
-        }
-        setStatusCounts(counts);
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
       }
-      setSelected((prev) => (prev ? nextOrders.find((o) => o.id === prev.id) ?? null : null));
+      if (!res.ok) throw new Error("Failed");
+      const data = (await res.json()) as {
+        orders?: AdminOrderDTO[];
+        total?: number;
+        hasMore?: boolean;
+      };
+      const nextBatch = data.orders ?? [];
+      setOrders((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...nextBatch.filter((x) => !seen.has(x.id))];
+      });
+      setTotalOrders(Number(data.total ?? totalOrders));
+      setHasMore(Boolean(data.hasMore));
     } catch {
-      setFeedback("Could not load orders.");
+      flash("Could not load more orders.");
     } finally {
-      setLoading(false);
+      setLoadingMore(false);
     }
-  }, [statusFilter, q]);
+  };
 
   useEffect(() => {
-    const t = setTimeout(loadOrders, 150);
-    return () => clearTimeout(t);
+    const controller = new AbortController();
+    const t = setTimeout(() => void loadOrders(controller.signal), 150);
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
   }, [loadOrders]);
 
+  const hasSelected = Boolean(selected);
+
   useEffect(() => {
-    if (!selected) return;
+    if (!hasSelected) return;
+    lastFocusRef.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const closeBtn = drawerRef.current?.querySelector<HTMLElement>("[aria-label='Close']");
+    closeBtn?.focus();
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(null);
+      if (e.key === "Escape") {
+        setSelected(null);
+        return;
+      }
+      if (e.key === "Tab" && drawerRef.current) {
+        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+          "a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
+      lastFocusRef.current?.focus();
     };
-  }, [selected]);
-
-  const flash = (msg: string) => {
-    setFeedback(msg);
-    setTimeout(() => setFeedback(""), 2600);
-  };
+  }, [hasSelected]);
 
   const patchOrder = async (
     order: AdminOrderDTO,
@@ -168,6 +290,22 @@ export default function AdminOrdersPage() {
     },
     successLabel?: string
   ) => {
+    if (busyId === order.id) return;
+    if (
+      payload.status === "cancelled" &&
+      order.status !== "cancelled" &&
+      !confirm(`Cancel order TW-${order.orderNo}? Stock will be restored once and cannot be undone.`)
+    ) {
+      return;
+    }
+    if (
+      payload.returnStatus === "received_sellable" &&
+      order.returnStatus !== "received_sellable" &&
+      !confirm(`Mark TW-${order.orderNo} as returned & sellable? This restores stock once and cannot be undone.`)
+    ) {
+      return;
+    }
+
     setBusyId(order.id);
     try {
       const res = await fetch(`/api/admin/orders/${order.id}`, {
@@ -175,22 +313,29 @@ export default function AdminOrdersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
+      }
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         flash(data.error || "Could not update order");
         return;
       }
-      if (payload.status && payload.status !== order.status) {
-        setStatusCounts((prev) => {
-          if (!prev) return prev;
-          const next = { ...prev };
-          next[order.status] = Math.max(0, (next[order.status] ?? 0) - 1);
-          next[payload.status!] = (next[payload.status!] ?? 0) + 1;
-          return next;
-        });
-      }
       flash(successLabel ?? `Order TW-${order.orderNo} updated`);
+
+      // Keep the drawer open with fresh server state even if status moved out of the active filter
+      const detailRes = await fetch(`/api/admin/orders/${order.id}`, { cache: "no-store" });
+      if (detailRes.ok) {
+        const detailJson = (await detailRes.json()) as { order?: AdminOrderDTO };
+        if (detailJson.order) {
+          setSelected((prev) => (prev?.id === order.id ? detailJson.order! : prev));
+          setAdminNote(detailJson.order.adminNote);
+        }
+      }
       await loadOrders();
+    } catch {
+      flash("Network error updating order.");
     } finally {
       setBusyId(null);
     }
@@ -215,7 +360,7 @@ export default function AdminOrdersPage() {
           </div>
           <div
             role="status"
-            className="md:hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-4 z-40 rounded-2xl bg-ink text-bg px-4 py-3 text-xs font-semibold shadow-lg text-center pointer-events-none"
+            className="md:hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-4 z-[60] rounded-2xl bg-ink text-bg px-4 py-3 text-xs font-semibold shadow-lg text-center pointer-events-none"
           >
             {feedback}
           </div>
@@ -228,7 +373,7 @@ export default function AdminOrdersPage() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search..."
+            placeholder="Search order #, invoice TW-INV-, name, or phone..."
             className="w-full h-11 sm:h-10 pl-10 pr-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
           />
         </div>
@@ -253,7 +398,7 @@ export default function AdminOrdersPage() {
                     className={cn(
                       "md:hidden px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none tabular-nums",
                       statusFilter === st
-                        ? "bg-white/20 text-brand-cta-ink"
+                        ? "bg-surface text-brand-cta"
                         : "bg-surface text-ink-soft"
                     )}
                   >
@@ -288,10 +433,7 @@ export default function AdminOrdersPage() {
                         <div className="flex items-center gap-2">
                           <p className="font-semibold text-sm tabular-nums">TW-{o.orderNo}</p>
                           <span className="text-[11px] text-mute">
-                            {new Date(o.createdAt).toLocaleDateString("en-GB", {
-                              day: "numeric",
-                              month: "short",
-                            })}
+                            {formatDhakaDate(o.createdAt)}
                           </span>
                         </div>
                         {o.invoiceNo && (
@@ -311,7 +453,7 @@ export default function AdminOrdersPage() {
                         </span>
                         {o.returnStatus !== "none" && (
                           <span className="px-2 py-0.5 rounded-full bg-soft text-[10px] font-semibold text-mute">
-                            ret:{o.returnStatus}
+                            {RETURN_BADGE_LABELS[o.returnStatus]}
                           </span>
                         )}
                       </div>
@@ -430,10 +572,7 @@ export default function AdminOrdersPage() {
                           <p className="text-[11px] font-mono text-mute tabular-nums">{o.invoiceNo}</p>
                         )}
                         <p className="text-[11px] text-mute">
-                          {new Date(o.createdAt).toLocaleDateString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                          })}
+                          {formatDhakaDate(o.createdAt)}
                         </p>
                       </td>
                       <td className="px-3 py-3">
@@ -442,7 +581,10 @@ export default function AdminOrdersPage() {
                       </td>
                       <td className="px-3 py-3 text-xs text-mute whitespace-nowrap">
                         <span>
-                          {o.items.reduce((s, it) => s + it.qty, 0)} items &middot; {o.pay} ({o.paymentStatus})
+                          {(() => {
+                            const qtyTotal = o.items.reduce((s, it) => s + it.qty, 0);
+                            return `${qtyTotal} ${qtyTotal === 1 ? "item" : "items"}`;
+                          })()} &middot; {o.pay} ({o.paymentStatus})
                         </span>
                         {(o.giftRibbon || o.items.some((it) => it.isGift)) && (
                           <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold">
@@ -465,7 +607,7 @@ export default function AdminOrdersPage() {
                           </span>
                           {o.returnStatus !== "none" && (
                             <span className="px-2 py-0.5 rounded-full bg-soft text-[10px] font-semibold text-mute">
-                              ret:{o.returnStatus}
+                              {RETURN_BADGE_LABELS[o.returnStatus]}
                             </span>
                           )}
                         </div>
@@ -487,6 +629,21 @@ export default function AdminOrdersPage() {
                 </tbody>
               </table>
             </div>
+            {hasMore && (
+              <div className="p-4 border-t border-line flex items-center justify-between gap-3 text-xs text-mute">
+                <span className="tabular-nums">
+                  Showing {orders.length} of {totalOrders} orders
+                </span>
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void loadMoreOrders()}
+                  className="h-9 px-4 rounded-full bg-soft hover:bg-brand-soft hover:text-brand-cta font-semibold text-ink transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {loadingMore ? "Loading..." : "Load more"}
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -499,6 +656,7 @@ export default function AdminOrdersPage() {
           }}
         >
           <div
+            ref={drawerRef}
             className="w-full max-w-[460px] bg-bg border-l border-line h-[100dvh] flex flex-col shadow-2xl"
             role="dialog"
             aria-modal="true"
@@ -602,14 +760,14 @@ export default function AdminOrdersPage() {
                       <button
                         key={st}
                         type="button"
-                        disabled={!allowedNext}
+                        disabled={!allowedNext || busyId === selected.id}
                         onClick={() => patchOrder(selected, { status: st })}
                         className={cn(
                           "h-10 sm:h-9 rounded-xl text-xs font-bold capitalize border transition-colors",
                           isCurrent
                             ? "bg-brand-cta text-brand-cta-ink border-brand-cta"
                             : allowedNext
-                              ? "bg-soft border-line text-ink hover:border-brand-cta cursor-pointer"
+                              ? "bg-soft border-line text-ink hover:border-brand-cta cursor-pointer disabled:opacity-60"
                               : "bg-soft/40 border-line/50 text-mute/40 cursor-not-allowed"
                         )}
                       >
@@ -627,11 +785,12 @@ export default function AdminOrdersPage() {
                   </label>
                   <select
                     id="ord-pay-st"
+                    disabled={busyId === selected.id}
                     value={selected.paymentStatus}
                     onChange={(e) =>
                       patchOrder(selected, { paymentStatus: e.target.value as PaymentStatus })
                     }
-                    className="w-full h-11 sm:h-10 px-3 rounded-xl bg-soft border border-line text-base sm:text-xs font-semibold capitalize outline-none focus:border-brand-cta"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl bg-soft border border-line text-base sm:text-xs font-semibold capitalize outline-none focus:border-brand-cta disabled:opacity-60"
                   >
                     {PAYMENT_STATUS_VALUES.map((ps) => (
                       <option key={ps} value={ps}>
@@ -648,11 +807,12 @@ export default function AdminOrdersPage() {
                     </label>
                     <select
                       id="ord-ret-st"
+                      disabled={busyId === selected.id}
                       value={selected.returnStatus}
                       onChange={(e) =>
                         patchOrder(selected, { returnStatus: e.target.value as ReturnStatus })
                       }
-                      className="w-full h-11 sm:h-10 px-3 rounded-xl bg-soft border border-line text-base sm:text-xs font-semibold outline-none focus:border-brand-cta"
+                      className="w-full h-11 sm:h-10 px-3 rounded-xl bg-soft border border-line text-base sm:text-xs font-semibold outline-none focus:border-brand-cta disabled:opacity-60"
                     >
                       {RETURN_STATUS_VALUES.map((rs) => {
                         const enabled =
@@ -681,7 +841,7 @@ export default function AdminOrdersPage() {
                           {it.qty}&times; {it.name} {it.size ? `(${it.size})` : ""}
                           {it.unitCost > 0 && (
                             <span className="ml-1.5 text-[11px] text-mute tabular-nums">
-                              [cost ৳{it.unitCost}]
+                              [cost <Price amount={it.unitCost} />]
                             </span>
                           )}
                         </span>
@@ -702,7 +862,7 @@ export default function AdminOrdersPage() {
                       return (
                         <p className="text-xs font-semibold text-ink flex items-center gap-2">
                           <span
-                            className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                            className="w-3 h-3 rounded-full shrink-0 border border-black/15 dark:border-white/25"
                             style={{ backgroundColor: rib?.hex ?? "#485B95" }}
                           />
                           <span>Ribbon: {rib?.label ?? selected.giftRibbon}</span>
@@ -730,6 +890,24 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
 
+              {selected.events.length > 0 && (
+                <div className="rounded-2xl bg-surface border border-line p-4 space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-mute">
+                    Activity
+                  </p>
+                  <ul className="space-y-1.5 text-xs">
+                    {selected.events.map((ev, i) => (
+                      <li key={i} className="flex items-start justify-between gap-2">
+                        <span className="text-ink-soft break-words">{ev.note}</span>
+                        <span className="text-mute shrink-0 tabular-nums">
+                          {formatDhakaDate(ev.at)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="space-y-2">
                 <label htmlFor="admin-note" className="block text-[11px] font-bold uppercase tracking-wider text-mute">
                   Internal note
@@ -744,8 +922,9 @@ export default function AdminOrdersPage() {
                 />
                 <button
                   type="button"
+                  disabled={busyId === selected.id}
                   onClick={() => patchOrder(selected, { adminNote })}
-                  className="w-full sm:w-auto h-10 sm:h-9 px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer"
+                  className="w-full sm:w-auto h-10 sm:h-9 px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
                   Save note
                 </button>

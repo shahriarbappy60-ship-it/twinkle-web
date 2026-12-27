@@ -61,6 +61,7 @@ export async function verifyTurnstileToken(options: {
       body,
     });
     if (!res.ok) {
+      console.warn(JSON.stringify({ event: "turnstile_http_error", status: res.status }));
       return {
         ok: false,
         status: 403,
@@ -69,6 +70,7 @@ export async function verifyTurnstileToken(options: {
     }
     data = (await res.json().catch(() => null)) as SiteverifyPayload | null;
   } catch {
+    console.warn(JSON.stringify({ event: "turnstile_network_error" }));
     return {
       ok: false,
       status: 403,
@@ -83,6 +85,15 @@ export async function verifyTurnstileToken(options: {
     data.action !== options.expectedAction ||
     !allowedHostnames.has(hostname)
   ) {
+    console.warn(
+      JSON.stringify({
+        event: "turnstile_rejected",
+        success: data?.success ?? false,
+        actionMatch: data?.action === options.expectedAction,
+        hostnameAllowed: allowedHostnames.has(hostname),
+        errorCodes: data?.["error-codes"] ?? [],
+      })
+    );
     return {
       ok: false,
       status: 403,

@@ -20,7 +20,11 @@ export function maskAddress(address: string | null | undefined): string {
     .map((p) => p.trim())
     .filter(Boolean);
   const tailRaw = parts.length > 1 ? parts[parts.length - 1] : "";
-  const tailSafe = tailRaw.replace(/\d+/g, "").replace(/\s{2,}/g, " ").trim();
+  const tailSafe = tailRaw
+    .replace(/\d+/g, "")
+    .replace(/[-–—,\s]+$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
   if (tailSafe && tailSafe.length >= 3) {
     return `••••, ${tailSafe.slice(0, 32)}`;
   }

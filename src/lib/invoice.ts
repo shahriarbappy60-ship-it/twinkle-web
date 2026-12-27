@@ -50,6 +50,14 @@ export function computeCodToCollect(input: CodCalculationInput): CodCalculationR
         label: payStatus === "refunded" ? "Refunded — do not collect" : "Paid — collect ৳0",
       };
     }
+    if (payStatus === "failed") {
+      return {
+        isCod: true,
+        amount: 0,
+        label: "Payment failed — do not collect",
+        note: "Confirm payment resolution with admin before dispatching or collecting cash.",
+      };
+    }
     if (payStatus === "partial") {
       return {
         isCod: true,
@@ -80,6 +88,14 @@ export function computeCodToCollect(input: CodCalculationInput): CodCalculationR
       label: "Refunded — do not collect",
     };
   }
+  if (payStatus === "failed") {
+    return {
+      isCod: false,
+      amount: 0,
+      label: "Payment failed — do not collect",
+      note: `Payment failed (${input.paymentMethod}). Confirm resolution before handover.`,
+    };
+  }
   return {
     isCod: false,
     amount: safeTotal,
@@ -92,16 +108,19 @@ export interface BusinessProfileDisplay {
   name: string;
   address: string;
   phone: string;
+  email?: string;
   dbid: string;
 }
 
 export function cleanBusinessProfile(
   input: Partial<BusinessProfileDisplay> | null | undefined
 ): BusinessProfileDisplay {
+  const email = (input?.email ?? "").trim();
   return {
     name: (input?.name ?? "").trim(),
     address: (input?.address ?? "").trim(),
     phone: (input?.phone ?? "").trim(),
+    ...(email ? { email } : {}),
     dbid: (input?.dbid ?? "").trim(),
   };
 }
@@ -131,14 +150,16 @@ export function computeInvoicePaymentSummary(
   const safeTotal = Math.max(0, Math.round(Number(input.total) || 0));
 
   if (orderStatus === "cancelled") {
+    const refunded = payStatus === "refunded";
     return {
       tone: "muted",
-      stampLabel: "CANCELLED",
-      statusLabel: "Order Cancelled",
+      stampLabel: refunded ? "CANCELLED · REFUNDED" : "CANCELLED",
+      statusLabel: refunded ? "Order Cancelled & Refunded" : "Order Cancelled",
       paidAmount: payStatus === "paid" ? safeTotal : 0,
       dueAmount: 0,
-      note:
-        payStatus === "paid"
+      note: refunded
+        ? "This order has been cancelled and refunded. No payment is due."
+        : payStatus === "paid"
           ? "Order cancelled — please contact support regarding refund status."
           : "This order has been cancelled. No payment is due.",
     };
@@ -155,6 +176,17 @@ export function computeInvoicePaymentSummary(
     };
   }
 
+  if (payStatus === "failed") {
+    return {
+      tone: "muted",
+      stampLabel: "FAILED",
+      statusLabel: "Payment Failed",
+      paidAmount: 0,
+      dueAmount: 0,
+      note: "Payment attempt failed. No amount is marked collected; please contact support before delivery.",
+    };
+  }
+
   if (payStatus === "paid") {
     return {
       tone: "paid",
@@ -162,7 +194,7 @@ export function computeInvoicePaymentSummary(
       statusLabel: cod ? "Paid (Cash on Delivery)" : `Paid (${methodLabel})`,
       paidAmount: safeTotal,
       dueAmount: 0,
-      note: "Payment received in full. Thank you for shopping with Twinkle.",
+      note: "Payment received in full. Thank you for shopping with us.",
     };
   }
 

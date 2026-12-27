@@ -75,16 +75,35 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-export async function createSessionToken(nowSeconds?: number): Promise<string> {
+async function computePasswordVersion(sessionSecret: string, adminPassword: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    encoder.encode(`${sessionSecret}:pw:${adminPassword}`)
+  );
+  const bytes = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < 6; i++) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+export async function createSessionToken(
+  nowSeconds?: number,
+  epoch = "1"
+): Promise<string> {
   const { adminPassword, sessionSecret } = await getAuthSecrets();
   if (!adminPassword || !sessionSecret) {
     throw new Error("Admin authentication secrets are not configured.");
   }
   const now = nowSeconds ?? Math.floor(Date.now() / 1000);
+  const pwv = await computePasswordVersion(sessionSecret, adminPassword);
   const payload = {
     role: "admin",
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
+    pwv,
+    ep: epoch || "1",
   };
   const payloadB64 = toBase64Url(encoder.encode(JSON.stringify(payload)));
   const key = await importHmacKey(sessionSecret);
@@ -92,7 +111,10 @@ export async function createSessionToken(nowSeconds?: number): Promise<string> {
   return `${payloadB64}.${toBase64Url(sig)}`;
 }
 
-export async function verifySessionToken(token: string | undefined | null): Promise<boolean> {
+export async function verifySessionToken(
+  token: string | undefined | null,
+  expectedEpoch?: string
+): Promise<boolean> {
   if (!token) return false;
   const { adminPassword, sessionSecret } = await getAuthSecrets();
   if (!adminPassword || !sessionSecret) return false;
@@ -111,10 +133,31 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   try {
     const payload = JSON.parse(new TextDecoder().decode(payloadBytes)) as {
       role?: string;
+      iat?: number;
       exp?: number;
+      pwv?: string;
+      ep?: string;
     };
     const now = Math.floor(Date.now() / 1000);
-    return payload.role === "admin" && typeof payload.exp === "number" && payload.exp > now;
+    if (
+      payload.role !== "admin" ||
+      typeof payload.exp !== "number" ||
+      !Number.isFinite(payload.exp) ||
+      payload.exp <= now
+    ) {
+      return false;
+    }
+    if (payload.iat !== undefined && (!Number.isFinite(payload.iat) || payload.iat > now + 60)) {
+      return false;
+    }
+    const expectedPwv = await computePasswordVersion(sessionSecret, adminPassword);
+    if (payload.pwv && payload.pwv !== expectedPwv) {
+      return false;
+    }
+    if (expectedEpoch && payload.ep && payload.ep !== expectedEpoch) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }

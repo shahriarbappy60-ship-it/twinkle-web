@@ -402,7 +402,7 @@ export function buildRevenueSummary(
 
 function csvCell(value: string | number): string {
   let str = String(value);
-  if (/^[=+\-@\t\r]/.test(str)) {
+  if (/^\s*[=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
   return `"${str.replace(/"/g, '""')}"`;
@@ -416,6 +416,7 @@ export function formatRevenueCsv(report: RevenueReportPayload): string {
     "Customer",
     "Phone",
     "Area",
+    "Payment Bucket",
     "Payment Method",
     "Payment Status",
     "Order Status",
@@ -447,6 +448,7 @@ export function formatRevenueCsv(report: RevenueReportPayload): string {
         o.phone,
         o.area === "in" ? "Inside Dhaka" : "Outside Dhaka",
         o.paymentBucket,
+        o.paymentMethod,
         o.paymentStatus,
         o.status,
         o.returnStatus,

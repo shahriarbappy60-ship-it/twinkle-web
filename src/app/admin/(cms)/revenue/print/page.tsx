@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
+import { formatDhakaDate } from "@/lib/format";
 import { cleanBusinessProfile, type BusinessProfileDisplay } from "@/lib/invoice";
 import type { RevenueReportPayload } from "@/lib/revenue";
 import { Price } from "@/components/ui/price";
@@ -13,21 +13,18 @@ interface RevenuePrintResponse extends RevenueReportPayload {
 }
 
 export default function AdminRevenuePrintPage() {
-  const router = useRouter();
   const [report, setReport] = useState<RevenuePrintResponse | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [backHref, setBackHref] = useState("/admin/revenue");
 
-  useEffect(() => {
-    const qs = window.location.search.replace(/^\?/, "");
+  const loadPrint = useCallback(() => {
+    const qs = typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : "";
     if (qs) setBackHref(`/admin/revenue?${qs}`);
-
-    let cancelled = false;
+    setState("loading");
     fetch(`/api/admin/revenue${qs ? `?${qs}` : ""}`, { cache: "no-store" })
       .then(async (res) => {
-        if (cancelled) return;
         if (res.status === 401) {
-          router.replace("/admin/login");
+          window.location.replace("/admin/login");
           return;
         }
         if (!res.ok) {
@@ -39,13 +36,26 @@ export default function AdminRevenuePrintPage() {
         setState("ready");
       })
       .catch(() => {
-        if (!cancelled) setState("error");
+        setState("error");
       });
+  }, []);
 
+  useEffect(() => {
+    void loadPrint();
+  }, [loadPrint]);
+
+  useEffect(() => {
+    if (!report) return;
+    const prev = document.title;
+    const suffix =
+      report.bounds.fromDate && report.bounds.toDate
+        ? `${report.bounds.fromDate}-to-${report.bounds.toDate}`
+        : report.bounds.range;
+    document.title = `Twinkle-Revenue-${suffix}`;
     return () => {
-      cancelled = true;
+      document.title = prev;
     };
-  }, [router]);
+  }, [report]);
 
   if (state === "loading") {
     return (
@@ -234,12 +244,7 @@ export default function AdminRevenuePrintPage() {
                 {report.orders.map((o) => (
                   <tr key={o.id} className="break-inside-avoid">
                     <td className="py-2 pr-2 whitespace-nowrap text-[#4a5572]">
-                      {new Date(o.createdAt).toLocaleDateString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        timeZone: "Asia/Dhaka",
-                      })}
+                      {formatDhakaDate(o.createdAt)}
                     </td>
                     <td className="py-2 px-2 whitespace-nowrap font-semibold tabular-nums">
                       {o.invoiceNo || `TW-${o.orderNo}`}

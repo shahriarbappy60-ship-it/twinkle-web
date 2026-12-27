@@ -137,6 +137,9 @@ const routeMocks = {
     },
   },
   "@/lib/auth": {
+    assertSameOrigin() {
+      return null;
+    },
     async requireAdmin() {
       return null;
     },

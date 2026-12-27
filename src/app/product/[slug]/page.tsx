@@ -6,7 +6,7 @@ import { ProductGrid } from "@/components/shop/ProductGrid";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { getTotalStock } from "@/lib/catalog-utils";
 import { loadLivePublicProductBySlug } from "@/lib/db";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { resolvePublicAssetUrl, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,20 @@ export async function generateMetadata({
   const { slug } = await params;
   const { ok, product } = await loadLivePublicProductBySlug(decodeURIComponent(slug));
   if (!ok || !product) return { title: "Product" };
-  return { title: product.name, description: product.description };
+  const productUrl = `${SITE_URL}/product/${encodeURIComponent(product.slug)}`;
+  const imageUrl = resolvePublicAssetUrl(product.image);
+  return {
+    title: product.name,
+    description: product.description,
+    alternates: { canonical: productUrl },
+    openGraph: {
+      title: product.name,
+      description: product.description,
+      url: productUrl,
+      type: "website",
+      images: [imageUrl],
+    },
+  };
 }
 
 export default async function ProductPage({
@@ -71,7 +84,7 @@ export default async function ProductPage({
           "@type": "Product",
           name: product.name,
           description: product.description,
-          image: [`${SITE_URL}${product.image}`],
+          image: [resolvePublicAssetUrl(product.image)],
           category: product.category,
           brand: { "@type": "Brand", name: SITE_NAME },
           offers: {
@@ -82,7 +95,7 @@ export default async function ProductPage({
               totalStock > 0
                 ? "https://schema.org/InStock"
                 : "https://schema.org/OutOfStock",
-            url: `${SITE_URL}/product/${product.slug}`,
+            url: `${SITE_URL}/product/${encodeURIComponent(product.slug)}`,
           },
         }}
       />
@@ -97,7 +110,7 @@ export default async function ProductPage({
               "@type": "ListItem",
               position: 3,
               name: product.name,
-              item: `${SITE_URL}/product/${product.slug}`,
+              item: `${SITE_URL}/product/${encodeURIComponent(product.slug)}`,
             },
           ],
         }}

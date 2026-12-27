@@ -198,20 +198,26 @@ export async function fetchPublicVariantsByProductIds(
   productIds: number[]
 ): Promise<Map<number, PublicVariantDTO[]>> {
   const map = new Map<number, PublicVariantDTO[]>();
-  if (productIds.length === 0) return map;
+  const uniqueIds = Array.from(new Set(productIds));
+  if (uniqueIds.length === 0) return map;
 
-  const placeholders = productIds.map(() => "?").join(",");
-  const { results } = await db
-    .prepare(
-      `SELECT id, product_id, size, stock FROM product_variants WHERE product_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`
-    )
-    .bind(...productIds)
-    .all<PublicVariantRow>();
+  // Chunk IN (...) safely below Cloudflare D1's 100-bound-parameter limit
+  const CHUNK = 80;
+  for (let i = 0; i < uniqueIds.length; i += CHUNK) {
+    const chunk = uniqueIds.slice(i, i + CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    const { results } = await db
+      .prepare(
+        `SELECT id, product_id, size, stock FROM product_variants WHERE product_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`
+      )
+      .bind(...chunk)
+      .all<PublicVariantRow>();
 
-  for (const r of results ?? []) {
-    const list = map.get(r.product_id) ?? [];
-    list.push({ id: r.id, size: r.size, stock: r.stock });
-    map.set(r.product_id, list);
+    for (const r of results ?? []) {
+      const list = map.get(r.product_id) ?? [];
+      list.push({ id: r.id, size: r.size, stock: r.stock });
+      map.set(r.product_id, list);
+    }
   }
   return map;
 }
@@ -221,26 +227,31 @@ export async function fetchAdminVariantsByProductIds(
   productIds: number[]
 ): Promise<Map<number, AdminVariantDTO[]>> {
   const map = new Map<number, AdminVariantDTO[]>();
-  if (productIds.length === 0) return map;
+  const uniqueIds = Array.from(new Set(productIds));
+  if (uniqueIds.length === 0) return map;
 
-  const placeholders = productIds.map(() => "?").join(",");
-  const { results } = await db
-    .prepare(
-      `SELECT id, product_id, size, sku, stock, sort_order FROM product_variants WHERE product_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`
-    )
-    .bind(...productIds)
-    .all<AdminVariantRow>();
+  const CHUNK = 80;
+  for (let i = 0; i < uniqueIds.length; i += CHUNK) {
+    const chunk = uniqueIds.slice(i, i + CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    const { results } = await db
+      .prepare(
+        `SELECT id, product_id, size, sku, stock, sort_order FROM product_variants WHERE product_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`
+      )
+      .bind(...chunk)
+      .all<AdminVariantRow>();
 
-  for (const r of results ?? []) {
-    const list = map.get(r.product_id) ?? [];
-    list.push({
-      id: r.id,
-      size: r.size,
-      sku: r.sku,
-      stock: r.stock,
-      sortOrder: r.sort_order,
-    });
-    map.set(r.product_id, list);
+    for (const r of results ?? []) {
+      const list = map.get(r.product_id) ?? [];
+      list.push({
+        id: r.id,
+        size: r.size,
+        sku: r.sku,
+        stock: r.stock,
+        sortOrder: r.sort_order,
+      });
+      map.set(r.product_id, list);
+    }
   }
   return map;
 }
@@ -327,6 +338,7 @@ export interface StoreSettings {
   business_name: string;
   business_address: string;
   business_phone: string;
+  business_email: string;
   business_dbid: string;
 }
 
@@ -339,6 +351,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   business_name: "",
   business_address: "",
   business_phone: "",
+  business_email: "",
   business_dbid: "",
 };
 
@@ -346,6 +359,7 @@ export interface BusinessProfile {
   name: string;
   address: string;
   phone: string;
+  email: string;
   dbid: string;
 }
 
@@ -354,6 +368,7 @@ export function extractBusinessProfile(settings: StoreSettings): BusinessProfile
     name: settings.business_name.trim(),
     address: settings.business_address.trim(),
     phone: settings.business_phone.trim(),
+    email: settings.business_email.trim(),
     dbid: settings.business_dbid.trim(),
   };
 }
@@ -370,7 +385,7 @@ export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
 
   const num = (key: string, fallback: number) => {
     const raw = map.get(key);
-    const parsed = raw !== undefined ? Number(raw) : NaN;
+    const parsed = raw !== undefined && raw.trim() !== "" ? Number(raw) : NaN;
     return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : fallback;
   };
 
@@ -378,11 +393,12 @@ export async function getStoreSettings(db: D1Database): Promise<StoreSettings> {
     free_delivery_min: num("free_delivery_min", DEFAULT_SETTINGS.free_delivery_min),
     delivery_fee_in: num("delivery_fee_in", DEFAULT_SETTINGS.delivery_fee_in),
     delivery_fee_out: num("delivery_fee_out", DEFAULT_SETTINGS.delivery_fee_out),
-    whatsapp_number: map.get("whatsapp_number") ?? "",
-    shop_notice: map.get("shop_notice") ?? "",
+    whatsapp_number: (map.get("whatsapp_number") ?? "").trim(),
+    shop_notice: (map.get("shop_notice") ?? "").trim(),
     business_name: (map.get("business_name") ?? "").trim(),
     business_address: (map.get("business_address") ?? "").trim(),
     business_phone: (map.get("business_phone") ?? "").trim(),
+    business_email: (map.get("business_email") ?? "").trim(),
     business_dbid: (map.get("business_dbid") ?? "").trim(),
   };
 }
@@ -392,6 +408,25 @@ export function jsonError(message: string, status = 400, details?: unknown) {
     details ? { error: message, details } : { error: message },
     { status, headers: { "Cache-Control": "no-store" } }
   );
+}
+
+const textEncoder = new TextEncoder();
+
+/**
+ * Truncates search terms below Cloudflare D1's 50-byte LIKE pattern limit
+ * and escapes SQLite LIKE wildcards (`%`, `_`, `\`).
+ */
+export function buildSafeSqlLikePattern(raw: string, maxBytes = 46): string {
+  const cleaned = raw.trim().toLowerCase().replace(/[\\%_]/g, "\\$&");
+  if (!cleaned) return "%%";
+  const bytes = textEncoder.encode(cleaned);
+  if (bytes.length <= maxBytes) return `%${cleaned}%`;
+  let end = cleaned.length;
+  while (end > 0 && textEncoder.encode(cleaned.slice(0, end)).length > maxBytes) {
+    end -= 1;
+  }
+  const truncated = cleaned.slice(0, end).replace(/\\$/, "");
+  return `%${truncated}%`;
 }
 
 export interface LiveCatalogResult {
@@ -474,7 +509,7 @@ export async function loadLivePublicProductBySlug(slug: string): Promise<LivePro
     const { results: relatedRows } = await db
       .prepare(
         `SELECT ${PUBLIC_PRODUCT_COLUMNS} FROM products
-         WHERE active = 1 AND id != ?
+         WHERE active = 1 AND is_bms = 0 AND id != ?
            AND (category = ? OR (min_age <= ? AND max_age >= ?))
          ORDER BY CASE WHEN category = ? THEN 0 ELSE 1 END, sort_order ASC, id DESC
          LIMIT 4`

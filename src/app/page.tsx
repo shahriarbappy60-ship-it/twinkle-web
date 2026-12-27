@@ -235,10 +235,10 @@ export default async function HomePage() {
             Favorites
           </h2>
           <Link
-            href="/shop?a=0"
+            href="/shop"
             className="text-sm font-semibold text-brand-cta inline-flex items-center gap-1 hover:underline"
           >
-            Newborn <ArrowRight className="w-3.5 h-3.5" />
+            All <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
         {!catalog.ok ? (
@@ -292,25 +292,44 @@ export default async function HomePage() {
         </div>
 
         <div className="min-w-0 flex items-center justify-center pt-1 pb-2 md:py-2">
-          {giftStack.map((p, idx) => (
-            <div
-              key={p.id}
-              className={`shrink-0 w-[90px] sm:w-[116px] md:w-[128px] p-1.5 pb-3.5 rounded-2xl bg-surface border border-line shadow-[var(--shadow-md)] transition-transform ${
-                idx === 0
-                  ? "-rotate-6 -mr-2 sm:-mr-3"
-                  : idx === 1
-                  ? "z-10 -translate-y-2 rotate-1 scale-105"
-                  : "rotate-6 -ml-2 sm:-ml-3"
-              }`}
-            >
-              <img
-                src={p.image}
-                alt={p.name}
-                loading="lazy"
-                className="w-full aspect-square rounded-xl object-cover bg-soft art-img"
-              />
-            </div>
-          ))}
+          {giftStack.length > 0 ? (
+            giftStack.map((p, idx) => (
+              <div
+                key={p.id}
+                className={`shrink-0 w-[90px] sm:w-[116px] md:w-[128px] p-1.5 pb-3.5 rounded-2xl bg-surface border border-line shadow-[var(--shadow-md)] transition-transform ${
+                  idx === 0
+                    ? "-rotate-6 -mr-2 sm:-mr-3"
+                    : idx === 1
+                    ? "z-10 -translate-y-2 rotate-1 scale-105"
+                    : "rotate-6 -ml-2 sm:-ml-3"
+                }`}
+              >
+                <img
+                  src={p.image}
+                  alt={p.name}
+                  loading="lazy"
+                  className="w-full aspect-square rounded-xl object-cover bg-soft art-img"
+                />
+              </div>
+            ))
+          ) : (
+            [0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className={`shrink-0 w-[90px] sm:w-[116px] md:w-[128px] p-1.5 pb-3.5 rounded-2xl bg-surface border border-line shadow-[var(--shadow-md)] ${
+                  idx === 0
+                    ? "-rotate-6 -mr-2 sm:-mr-3"
+                    : idx === 1
+                    ? "z-10 -translate-y-2 rotate-1 scale-105"
+                    : "rotate-6 -ml-2 sm:-ml-3"
+                }`}
+              >
+                <div className="w-full aspect-square rounded-xl bg-soft grid place-items-center text-brand-cta">
+                  <Gift className="w-7 h-7 opacity-65" />
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </section>
 
@@ -322,7 +341,13 @@ export default async function HomePage() {
           </span>
           <div className="text-sm">
             <p className="font-semibold">
-              Free from <Price amount={settings.free_delivery_min} />
+              {settings.free_delivery_min <= 0 ? (
+                "Free delivery"
+              ) : (
+                <>
+                  Free from <Price amount={settings.free_delivery_min} />
+                </>
+              )}
             </p>
             <p className="text-xs text-mute">
               ৳{settings.delivery_fee_in} Dhaka · ৳{settings.delivery_fee_out} outside

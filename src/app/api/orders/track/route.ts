@@ -7,17 +7,20 @@ import {
   jsonError,
   type PublicOrderDTO,
 } from "@/lib/db";
+import { formatDhakaDate } from "@/lib/format";
 import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import {
   checkAndConsumeRateLimit,
-  getTrustedClientIp,
+  getRateLimitClientIp,
   hashIdentifier,
   rateLimitErrorResponse,
 } from "@/lib/rate-limit";
 
 const TRACK_TOKEN_LIMIT = 60;
 const TRACK_LOOKUP_LIMIT = 15;
+const TRACK_PHONE_HOURLY_LIMIT = 20;
 const TRACK_WINDOW_MS = 10 * 60 * 1000;
+const TRACK_PHONE_WINDOW_MS = 60 * 60 * 1000;
 
 const PRIVATE_NOINDEX_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
@@ -51,7 +54,7 @@ export async function GET(req: Request) {
     const db = await getDB();
     const url = new URL(req.url);
     const rawToken = url.searchParams.get("token")?.trim() ?? "";
-    const clientIp = getTrustedClientIp(req);
+    const clientIp = getRateLimitClientIp(req);
     const ipHash = await hashIdentifier(clientIp);
 
     let order: PublicOrderTrackRow | null = null;
@@ -100,6 +103,19 @@ export async function GET(req: Request) {
       });
       if (!parsed.success) {
         return jsonError(parsed.error.issues[0]?.message || "Check both fields", 400);
+      }
+
+      const phoneHash = await hashIdentifier(parsed.data.phone);
+      const phoneRl = await checkAndConsumeRateLimit(db, {
+        key: `track-phone:${phoneHash}`,
+        limit: TRACK_PHONE_HOURLY_LIMIT,
+        windowMs: TRACK_PHONE_WINDOW_MS,
+      });
+      if (!phoneRl.allowed) {
+        return rateLimitErrorResponse(
+          "Too many lookup attempts for this mobile number. Please try again later.",
+          phoneRl.retryAfterSeconds
+        );
       }
 
       order = await db
@@ -155,11 +171,7 @@ export async function GET(req: Request) {
       total: order.total,
       giftRibbon: order.gift_ribbon ?? "",
       giftNote: order.gift_note,
-      date: new Date(order.created_at).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }),
+      date: formatDhakaDate(order.created_at),
       items: (items ?? []).map((it) => ({
         id: it.product_id ?? 0,
         name: it.product_name,
