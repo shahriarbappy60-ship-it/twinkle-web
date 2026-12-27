@@ -6,6 +6,9 @@ export interface RuntimeEnv {
   DB?: D1Database;
   ADMIN_PASSWORD?: string;
   SESSION_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_HOSTNAMES?: string;
 }
 
 export async function getRuntimeEnv(): Promise<RuntimeEnv> {
@@ -16,6 +19,10 @@ export async function getRuntimeEnv(): Promise<RuntimeEnv> {
     return {
       ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
       SESSION_SECRET: process.env.SESSION_SECRET,
+      TURNSTILE_SITE_KEY:
+        process.env.TURNSTILE_SITE_KEY ?? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+      TURNSTILE_SECRET: process.env.TURNSTILE_SECRET,
+      TURNSTILE_HOSTNAMES: process.env.TURNSTILE_HOSTNAMES,
     };
   }
 }

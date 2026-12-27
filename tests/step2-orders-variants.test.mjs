@@ -121,6 +121,7 @@ function createSeededDb(hooks = {}) {
     .get();
 
   sqlite.exec(readMigration("0005_step3_gift_ribbon.sql"));
+  sqlite.exec(readMigration("0006_step4_rate_limits.sql"));
 
   const d1 = createD1Shim(sqlite, hooks);
   return { sqlite, d1, beforeTotals, afterTotals };
@@ -135,12 +136,15 @@ const routeMocks = {
       env: {
         DB: activeD1,
         ADMIN_PASSWORD: "test-password",
-        SESSION_SECRET: "test-session-secret",
+        SESSION_SECRET: "test-session-secret-0123456789abcdef0123",
       },
     }),
   },
   "@/lib/auth": {
     requireAdmin: async () => authBlock,
+  },
+  "@/lib/turnstile": {
+    verifyTurnstileToken: async () => ({ ok: true, status: 200 }),
   },
 };
 
@@ -169,10 +173,18 @@ const { PATCH: patchAdminOrder } = loadTsModule(
 );
 
 function jsonReq(url, method, body) {
+  const payload =
+    body &&
+    typeof body === "object" &&
+    method === "POST" &&
+    url.includes("/api/orders") &&
+    !("turnstileToken" in body)
+      ? { turnstileToken: "test-turnstile-token", ...body }
+      : body;
   return new Request(url, {
     method,
     headers: { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: payload === undefined ? undefined : JSON.stringify(payload),
   });
 }
 

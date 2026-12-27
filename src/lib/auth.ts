@@ -59,14 +59,14 @@ export async function getAuthSecrets(): Promise<{
   const env = await getRuntimeEnv();
   const adminPassword = env.ADMIN_PASSWORD?.trim() || null;
   const rawSecret = env.SESSION_SECRET?.trim() || null;
-  // Derive signing secret from ADMIN_PASSWORD only if SESSION_SECRET wasn't explicitly set
-  const sessionSecret = rawSecret || (adminPassword ? `twinkle-session-v1::${adminPassword}` : null);
+  // Strictly require an explicit >= 32-char SESSION_SECRET; never derive from ADMIN_PASSWORD.
+  const sessionSecret = rawSecret && rawSecret.length >= 32 ? rawSecret : null;
   return { adminPassword, sessionSecret };
 }
 
 export async function verifyAdminPassword(candidate: string): Promise<"ok" | "invalid" | "unconfigured"> {
-  const { adminPassword } = await getAuthSecrets();
-  if (!adminPassword) return "unconfigured";
+  const { adminPassword, sessionSecret } = await getAuthSecrets();
+  if (!adminPassword || !sessionSecret) return "unconfigured";
   const [a, b] = await Promise.all([sha256(candidate), sha256(adminPassword)]);
   return constantTimeEqual(a, b) ? "ok" : "invalid";
 }
@@ -122,10 +122,10 @@ export async function isAdminAuthenticated(): Promise<boolean> {
 }
 
 export async function requireAdmin(): Promise<Response | null> {
-  const { adminPassword } = await getAuthSecrets();
-  if (!adminPassword) {
+  const { adminPassword, sessionSecret } = await getAuthSecrets();
+  if (!adminPassword || !sessionSecret) {
     return jsonError(
-      "ADMIN_PASSWORD is not set in Cloudflare Worker secrets yet.",
+      "ADMIN_PASSWORD and a 32+ char SESSION_SECRET must be set in Cloudflare Worker secrets.",
       503
     );
   }

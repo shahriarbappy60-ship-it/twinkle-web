@@ -11,6 +11,14 @@ const securityHeaders = [
   },
 ];
 
+const privateTokenHeaders = [
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  { key: "Cache-Control", value: "no-store" },
+];
+
+const noIndexHeaders = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+
 const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
@@ -22,6 +30,22 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/order/:path*",
+        headers: privateTokenHeaders,
+      },
+      {
+        source: "/track",
+        headers: privateTokenHeaders,
+      },
+      {
+        source: "/track/:path*",
+        headers: privateTokenHeaders,
+      },
+      {
+        source: "/admin/:path*",
+        headers: noIndexHeaders,
       },
     ];
   },

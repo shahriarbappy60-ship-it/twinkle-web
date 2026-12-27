@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   LayoutDashboard,
   LogOut,
   Package,
@@ -78,18 +77,9 @@ export function AdminShell({
           <h1 className="font-display font-semibold text-2xl">Setup required</h1>
           <p className="text-sm text-mute leading-relaxed">
             Set <code className="px-1.5 py-0.5 rounded bg-soft text-ink text-xs font-mono">ADMIN_PASSWORD</code>{" "}
-            as an encrypted secret in your Cloudflare Worker settings (Variables &amp; Secrets), then refresh this page.
+            and <code className="px-1.5 py-0.5 rounded bg-soft text-ink text-xs font-mono">SESSION_SECRET</code>{" "}
+            (32+ characters) in your Worker secrets, then refresh this page.
           </p>
-          <p className="text-xs text-mute">
-            Optional: also add <code className="px-1 py-0.5 rounded bg-soft text-ink font-mono">SESSION_SECRET</code>{" "}
-            for stronger cookie signing.
-          </p>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold mt-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to store
-          </Link>
         </div>
       </div>
     );
@@ -98,9 +88,8 @@ export function AdminShell({
   return (
     <div className="max-w-[1260px] mx-auto px-4 md:px-6 py-6 md:py-8">
       <div className="flex flex-col md:flex-row gap-6 md:gap-8">
-        {/* Sidebar / Mobile nav */}
         <aside className="md:w-[220px] shrink-0">
-          <div className="md:sticky md:top-24 rounded-3xl bg-surface border border-line p-3 shadow-[var(--shadow-xs)]">
+          <div className="md:sticky md:top-8 rounded-3xl bg-surface border border-line p-3 shadow-[var(--shadow-xs)]">
             <div className="px-3 pt-2 pb-3 mb-2 border-b border-line flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
@@ -143,12 +132,6 @@ export function AdminShell({
             </nav>
 
             <div className="hidden md:flex flex-col gap-1 mt-3 pt-3 border-t border-line">
-              <Link
-                href="/"
-                className="flex items-center gap-2.5 px-3 h-9 rounded-xl text-xs font-semibold text-mute hover:bg-soft hover:text-ink transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> View storefront
-              </Link>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -160,7 +143,6 @@ export function AdminShell({
           </div>
         </aside>
 
-        {/* Main content */}
         <div className="flex-1 min-w-0 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -177,7 +159,7 @@ export function AdminShell({
                 className="md:hidden h-9 px-3 rounded-full bg-soft text-xs font-semibold text-mute inline-flex items-center gap-1.5 cursor-pointer"
                 aria-label="Sign out"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-3.5 h-3.5" /> Sign out
               </button>
             </div>
           </div>

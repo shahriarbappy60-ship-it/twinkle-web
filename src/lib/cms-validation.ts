@@ -203,6 +203,7 @@ export const productPatchSchema = z
 
 export const createOrderSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
+  turnstileToken: z.string().trim().min(1, "Please complete verification").max(2048),
   name: z.string().trim().min(2, "Enter your full name").max(120),
   phone: z
     .string()

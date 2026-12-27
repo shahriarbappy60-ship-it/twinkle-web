@@ -13,6 +13,19 @@ import {
   type PublicProductRow,
   type PublicVariantRow,
 } from "@/lib/db";
+import { maskAddress, maskBDPhone } from "@/lib/privacy";
+import {
+  checkAndConsumeRateLimit,
+  getTrustedClientIp,
+  hashIdentifier,
+  rateLimitErrorResponse,
+} from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
+
+const ORDER_IP_LIMIT = 30;
+const ORDER_IP_WINDOW_MS = 10 * 60 * 1000;
+const ORDER_PHONE_HOURLY_LIMIT = 5;
+const ORDER_PHONE_WINDOW_MS = 60 * 60 * 1000;
 
 function generateOrderNo(): string {
   const arr = new Uint32Array(1);
@@ -74,8 +87,8 @@ async function loadPublicOrderByIdempotencyKey(
     paymentStatus: row.payment_status,
     returnStatus: row.return_status,
     name: row.customer_name,
-    phone: row.phone,
-    addr: row.address,
+    phone: maskBDPhone(row.phone),
+    addr: maskAddress(row.address),
     area: row.area,
     pay: row.payment_method,
     sub: row.subtotal,
@@ -104,6 +117,23 @@ export async function POST(req: Request) {
   let idempotencyKey: string | undefined;
 
   try {
+    db = await getDB();
+
+    // 1. Per-IP rate limit (30 requests / 10 min using CF-Connecting-IP only)
+    const clientIp = getTrustedClientIp(req);
+    const ipHash = await hashIdentifier(clientIp);
+    const ipRl = await checkAndConsumeRateLimit(db, {
+      key: `order-ip:${ipHash}`,
+      limit: ORDER_IP_LIMIT,
+      windowMs: ORDER_IP_WINDOW_MS,
+    });
+    if (!ipRl.allowed) {
+      return rateLimitErrorResponse(
+        "Too many order requests from this connection. Please wait and try again.",
+        ipRl.retryAfterSeconds
+      );
+    }
+
     const body = await req.json().catch(() => null);
     const parsed = createOrderSchema.safeParse(body);
     if (!parsed.success) {
@@ -116,7 +146,16 @@ export async function POST(req: Request) {
 
     const input = parsed.data;
     idempotencyKey = input.idempotencyKey;
-    db = await getDB();
+
+    // 2. Cloudflare Turnstile human verification (fail closed)
+    const turnstileRes = await verifyTurnstileToken({
+      token: input.turnstileToken,
+      expectedAction: "checkout",
+      remoteIp: clientIp,
+    });
+    if (!turnstileRes.ok) {
+      return jsonError(turnstileRes.error || "Verification failed", turnstileRes.status);
+    }
 
     if (idempotencyKey) {
       const existing = await loadPublicOrderByIdempotencyKey(db, idempotencyKey);
@@ -126,6 +165,26 @@ export async function POST(req: Request) {
           { status: 200, headers: { "Cache-Control": "no-store" } }
         );
       }
+    }
+
+    // 3. Per-phone limit: max 5 successful orders per hour per mobile number
+    const oneHourAgoIso = new Date(Date.now() - ORDER_PHONE_WINDOW_MS).toISOString();
+    const phoneStats = await db
+      .prepare(
+        "SELECT COUNT(*) AS cnt, MIN(created_at) AS oldest FROM orders WHERE phone = ? AND created_at >= ?"
+      )
+      .bind(input.phone, oneHourAgoIso)
+      .first<{ cnt: number; oldest: string | null }>();
+    if ((phoneStats?.cnt ?? 0) >= ORDER_PHONE_HOURLY_LIMIT) {
+      const oldestMs = phoneStats?.oldest ? Date.parse(phoneStats.oldest) : Date.now();
+      const retryAfter = Math.max(
+        1,
+        Math.ceil((oldestMs + ORDER_PHONE_WINDOW_MS - Date.now()) / 1000)
+      );
+      return rateLimitErrorResponse(
+        "Hourly order limit reached for this mobile number. Please wait before placing another order.",
+        retryAfter
+      );
     }
 
     const productIds = Array.from(new Set(input.items.map((it) => it.productId)));
@@ -371,8 +430,8 @@ export async function POST(req: Request) {
       paymentStatus: "unpaid",
       returnStatus: "none",
       name: input.name,
-      phone: input.phone,
-      addr: input.addr,
+      phone: maskBDPhone(input.phone),
+      addr: maskAddress(input.addr),
       area: input.area,
       pay: input.pay,
       sub: subtotal,

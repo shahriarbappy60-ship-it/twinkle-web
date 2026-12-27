@@ -24,4 +24,10 @@ export const trackSchema = z.object({
     .refine((v) => /^01[3-9]\d{8}$/.test(v), "Enter the mobile number used at checkout"),
 });
 
+export const trackTokenSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[0-9a-f]{32}$/, "Invalid order link token");
+
 export type CheckoutInput = z.input<typeof checkoutSchema>;

@@ -1,9 +1,36 @@
 import { buildSessionCookieHeader, createSessionToken, verifyAdminPassword } from "@/lib/auth";
 import { loginSchema } from "@/lib/cms-validation";
-import { jsonError } from "@/lib/db";
+import { getDB, jsonError } from "@/lib/db";
+import {
+  checkAndConsumeRateLimit,
+  clearRateLimit,
+  getTrustedClientIp,
+  hashIdentifier,
+  rateLimitErrorResponse,
+} from "@/lib/rate-limit";
+
+const LOGIN_LIMIT = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 export async function POST(req: Request) {
   try {
+    const db = await getDB();
+    const clientIp = getTrustedClientIp(req);
+    const ipHash = await hashIdentifier(clientIp);
+    const rateKey = `login:${ipHash}`;
+
+    const rl = await checkAndConsumeRateLimit(db, {
+      key: rateKey,
+      limit: LOGIN_LIMIT,
+      windowMs: LOGIN_WINDOW_MS,
+    });
+    if (!rl.allowed) {
+      return rateLimitErrorResponse(
+        "Too many sign-in attempts. Please wait before trying again.",
+        rl.retryAfterSeconds
+      );
+    }
+
     const body = await req.json().catch(() => null);
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
@@ -13,7 +40,7 @@ export async function POST(req: Request) {
     const result = await verifyAdminPassword(parsed.data.password);
     if (result === "unconfigured") {
       return jsonError(
-        "ADMIN_PASSWORD secret is not configured in Cloudflare Workers yet.",
+        "ADMIN_PASSWORD and a 32+ char SESSION_SECRET must be configured in Worker secrets.",
         503
       );
     }
@@ -21,6 +48,7 @@ export async function POST(req: Request) {
       return jsonError("Incorrect password", 401);
     }
 
+    await clearRateLimit(db, rateKey).catch(() => {});
     const token = await createSessionToken();
     return Response.json(
       { ok: true },

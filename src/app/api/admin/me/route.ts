@@ -1,8 +1,8 @@
 import { getAuthSecrets, isAdminAuthenticated } from "@/lib/auth";
 
 export async function GET() {
-  const { adminPassword } = await getAuthSecrets();
-  if (!adminPassword) {
+  const { adminPassword, sessionSecret } = await getAuthSecrets();
+  if (!adminPassword || !sessionSecret) {
     return Response.json(
       { authenticated: false, configured: false },
       { status: 503, headers: { "Cache-Control": "no-store" } }
