@@ -34,7 +34,7 @@ export const CATEGORIES: CategoryInfo[] = [
   { name: "Care", cover: "/products/p7.jpg" },
   { name: "Nutrition", cover: "/products/p29.svg" },
   { name: "Nursery", cover: "/products/p12.jpg" },
-  { name: "Toys", cover: "/products/p10.svg" },
+  { name: "Toys", cover: "/products/p9.jpg" },
   { name: "Travel", cover: "/products/p15.svg" },
 ];
 
@@ -70,13 +70,13 @@ export const PRODUCTS: Product[] = [
 
   // Toys (4)
   { id: 9, slug: "plush-bunny", name: "Plush bunny", category: "Toys", price: 750, minAge: 2, maxAge: 5, material: "Soft linen plush", sizes: [], description: "Huggable heirloom bunny with baby-safe stitched eyes.", image: "/products/p9.jpg" },
-  { id: 10, slug: "stacking-rings", name: "Stacking rings", category: "Toys", price: 480, minAge: 2, maxAge: 3, material: "Natural beechwood", sizes: [], description: "Smooth matte pastel rings shaped for little grasping hands.", image: "/products/p10.svg" },
-  { id: 11, slug: "wooden-puzzle", name: "Wooden puzzle", category: "Toys", price: 620, minAge: 3, maxAge: 5, material: "Solid painted wood", sizes: [], description: "Chunky animal blocks in calm non-toxic colors.", image: "/products/p11.svg" },
+  { id: 10, slug: "stacking-rings", name: "Stacking rings", category: "Toys", price: 480, minAge: 2, maxAge: 3, material: "Natural beechwood", sizes: [], description: "Smooth matte pastel rings shaped for little grasping hands.", image: "/products/p10.jpg" },
+  { id: 11, slug: "wooden-puzzle", name: "Wooden puzzle", category: "Toys", price: 620, minAge: 3, maxAge: 5, material: "Solid painted wood", sizes: [], description: "Chunky animal blocks in calm non-toxic colors.", image: "/products/p11.jpg" },
   { id: 21, slug: "cloth-crinkle-book", name: "Cloth crinkle book", category: "Toys", price: 420, minAge: 0, maxAge: 2, material: "Quilted cotton", sizes: [], description: "Soft fabric pages with gentle crinkle texture.", image: "/products/p21.svg" },
 
   // Nursery (4)
   { id: 12, slug: "muslin-swaddle-2", name: "Muslin swaddle, 2 pcs", category: "Nursery", price: 850, minAge: 0, maxAge: 1, material: "Organic muslin", sizes: [], description: "Airy breathable wraps for swaddling or stroller shade.", image: "/products/p12.jpg" },
-  { id: 13, slug: "soft-night-light", name: "Soft night light", category: "Nursery", price: 1150, minAge: 0, maxAge: 5, material: "Soft BPA-free silicone", sizes: [], description: "Cordless warm dim light for calm night feeds.", image: "/products/p13.svg" },
+  { id: 13, slug: "soft-night-light", name: "Soft night light", category: "Nursery", price: 1150, minAge: 0, maxAge: 5, material: "Soft BPA-free silicone", sizes: [], description: "Cordless warm dim light for calm night feeds.", image: "/products/p13.jpg" },
   { id: 22, slug: "fitted-crib-sheet", name: "Fitted crib sheet", category: "Nursery", price: 720, minAge: 0, maxAge: 3, material: "Combed cotton", sizes: [], description: "Elasticated cotton sheet. Always check mattress fit.", image: "/products/p22.svg" },
   { id: 27, slug: "knit-cot-blanket", name: "Knit cot blanket", category: "Nursery", price: 1290, minAge: 0, maxAge: 4, material: "Waffle cotton knit", sizes: [], description: "Soft heirloom blanket for supervised naps and walks.", image: "/products/p27.svg" },
 
