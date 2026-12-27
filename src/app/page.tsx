@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Gift, RefreshCw, ShieldCheck, Truck } from "lucide-react";
 import { CATEGORIES } from "@/data/products";
-import { CARE_TOPICS } from "@/data/care";
+import { CARE_TOPICS, type CareSlug } from "@/data/care";
 import { CareIcon } from "@/components/care/CareIcon";
 import { CatalogSeeder } from "@/components/shop/CatalogSeeder";
 import { ProductGrid } from "@/components/shop/ProductGrid";
@@ -12,6 +12,37 @@ import { isGiftBoxEligible } from "@/lib/catalog-utils";
 import { loadLivePublicCatalog } from "@/lib/db";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
 import { AGE_SUBS, AGES } from "@/lib/format";
+
+const CARE_GUIDE_ACCENT: Record<CareSlug, { badge: string; note: string }> = {
+  sleep: {
+    badge: "bg-indigo-500/12 text-indigo-700 dark:bg-indigo-400/18 dark:text-indigo-200",
+    note: "Safe crib",
+  },
+  bath: {
+    badge: "bg-sky-500/12 text-sky-700 dark:bg-sky-400/18 dark:text-sky-200",
+    note: "Warm tub",
+  },
+  diapering: {
+    badge: "bg-teal-500/12 text-teal-700 dark:bg-teal-400/18 dark:text-teal-200",
+    note: "Rash care",
+  },
+  dressing: {
+    badge: "bg-rose-500/12 text-rose-700 dark:bg-rose-400/18 dark:text-rose-200",
+    note: "Soft cotton",
+  },
+  feeding: {
+    badge: "bg-amber-500/14 text-amber-800 dark:bg-amber-400/18 dark:text-amber-200",
+    note: "Milk & 6m+",
+  },
+  play: {
+    badge: "bg-violet-500/12 text-violet-700 dark:bg-violet-400/18 dark:text-violet-200",
+    note: "Tummy time",
+  },
+  outings: {
+    badge: "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/18 dark:text-emerald-200",
+    note: "Calm trips",
+  },
+};
 
 export const dynamic = "force-dynamic";
 
@@ -160,34 +191,50 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 2b. Quick Care Strip */}
-      <section aria-label="Care guides" className="mt-5">
-        <div className="rounded-2xl bg-brand-soft/70 border border-line px-3.5 py-2.5 sm:px-4 flex items-center gap-3">
-          <Link
-            href="/care"
-            className="text-xs font-bold uppercase tracking-[0.07em] text-brand-cta shrink-0 hover:underline"
-          >
-            Care
-          </Link>
-          <span className="w-px h-5 bg-line-strong shrink-0" aria-hidden="true" />
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0 pr-2">
-            {CARE_TOPICS.map((topic) => (
-              <Link
-                key={topic.slug}
-                href={`/care/${topic.slug}`}
-                className="h-9 px-3 lg:px-3.5 rounded-full bg-surface border border-line hover:border-brand-cta hover:text-brand-cta text-[12.5px] lg:text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
-              >
-                <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta shrink-0" />
-                {topic.shortTitle}
-              </Link>
-            ))}
+      {/* 2b. Care Guides Rail */}
+      <section aria-label="Care guides" className="mt-7 md:mt-8">
+        <div className="flex items-center justify-between gap-2 mb-3 px-0.5">
+          <div className="flex items-center gap-2 min-w-0 pr-2">
+            <h2 className="font-display font-semibold text-[1.15rem] sm:text-xl text-ink">
+              Care guides
+            </h2>
+            <span className="hidden sm:inline text-xs text-mute">
+              &middot; Quick parent routines
+            </span>
           </div>
           <Link
             href="/care"
-            className="hidden sm:inline-flex items-center gap-1 pl-2 text-xs font-semibold text-brand-cta hover:underline shrink-0 whitespace-nowrap"
+            className="pl-2 text-xs sm:text-sm font-semibold text-brand-cta inline-flex items-center gap-1 hover:underline shrink-0 whitespace-nowrap"
           >
-            All <ArrowRight className="w-3.5 h-3.5" />
+            All guides <ArrowRight className="w-3.5 h-3.5" />
           </Link>
+        </div>
+
+        <div className="flex gap-2.5 overflow-x-auto no-scrollbar edge-fade pb-1 lg:grid lg:grid-cols-7 lg:overflow-visible lg:pb-0">
+          {CARE_TOPICS.map((topic) => {
+            const meta = CARE_GUIDE_ACCENT[topic.slug];
+            return (
+              <Link
+                key={topic.slug}
+                href={`/care/${topic.slug}`}
+                className="group shrink-0 min-w-[134px] lg:min-w-0 px-3 lg:px-2.5 xl:px-3 py-2.5 rounded-2xl bg-surface border border-line hover:border-brand-cta/40 shadow-[var(--shadow-xs)] hover:-translate-y-0.5 transition-all flex items-center gap-2.5 lg:gap-2 xl:gap-2.5"
+              >
+                <span
+                  className={`w-8 h-8 lg:w-7 lg:h-7 xl:w-8 xl:h-8 rounded-xl grid place-items-center shrink-0 ${meta.badge}`}
+                >
+                  <CareIcon name={topic.icon} className="w-4 h-4 lg:w-3.5 lg:h-3.5 xl:w-4 xl:h-4" />
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[13px] font-bold text-ink group-hover:text-brand-cta transition-colors whitespace-nowrap">
+                    {topic.shortTitle}
+                  </span>
+                  <span className="block text-[11px] text-mute mt-0.5 whitespace-nowrap">
+                    {meta.note}
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </section>
 
