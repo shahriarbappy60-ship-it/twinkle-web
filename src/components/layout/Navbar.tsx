@@ -12,8 +12,6 @@ import { getValidCartEntries, useTwinkleStore } from "@/store/useTwinkleStore";
 import { cn } from "@/lib/cn";
 
 const MOBILE_EXTRA_LINKS = [
-  { href: "/grow", label: "Grow With Me" },
-  { href: "/checklist", label: "Hospital Checklist" },
   { href: "/saved", label: "Saved items" },
   { href: "/track", label: "Track order" },
   { href: "/support", label: "Delivery & FAQ" },
