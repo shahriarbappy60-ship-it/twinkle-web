@@ -1,15 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/session", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ locked?: boolean }>) : null))
+      .then((data) => {
+        if (active && data?.locked === true) {
+          window.location.replace("/admin");
+        }
+      })
+      .catch(() => {
+        // Ignore transient offline error on login view
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +41,7 @@ export default function AdminLoginPage() {
         setError(data.error || "Sign in failed");
         return;
       }
-      router.replace("/admin");
+      window.location.replace("/admin");
     } catch {
       setError("Network error. Please try again.");
     } finally {

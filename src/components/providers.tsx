@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ThemeProvider } from "next-themes";
 import { MotionConfig } from "framer-motion";
 import { useCatalogStore } from "@/store/useCatalogStore";
+import { AdminSessionLockGuard } from "./layout/AdminSessionLockGuard";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,6 +20,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+      <AdminSessionLockGuard />
       <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </ThemeProvider>
   );

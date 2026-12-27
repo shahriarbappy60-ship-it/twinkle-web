@@ -20,6 +20,7 @@ const privateTokenHeaders = [
 const noIndexHeaders = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 
 const nextConfig: NextConfig = {
+  skipMiddlewareUrlNormalize: true,
   images: {
     unoptimized: true,
   },
