@@ -10,7 +10,119 @@ export interface CatalogProduct extends Product {
   stock: number;
   compareAtPrice?: number | null;
   gallery?: string[];
+  netWeight?: string;
+  expiryDate?: string | null;
+  isBms?: boolean;
   variants?: CatalogVariant[];
+}
+
+const DIAPER_NAME_RE = /\b(diaper|diapers|pull-?up|pull-?ups|nappy|nappies)\b/i;
+const WEIGHT_SIZE_RE = /\b\d+(\s*[-–—]\s*\d+)?\s*kg\b/i;
+
+/**
+ * Identifies diaper / pull-up products inside Care (or legacy Diapering)
+ * so weight-dependent sizes are never auto-selected by age.
+ * Excludes non-diaper items such as Travel "Diaper backpack".
+ */
+export function isDiaperProduct(
+  product: Pick<Product, "category" | "name" | "slug" | "sizes">
+): boolean {
+  const cat = String(product.category);
+  if (cat === "Diapering") return true;
+  if (cat !== "Care") return false;
+  if (DIAPER_NAME_RE.test(`${product.name} ${product.slug}`)) return true;
+  return product.sizes.some((sz) => WEIGHT_SIZE_RE.test(sz));
+}
+
+export const CARE_SUBFILTERS = [
+  { id: "all", label: "All" },
+  { id: "diapers", label: "Diapers" },
+  { id: "bath", label: "Bath" },
+] as const;
+
+export const NUTRITION_SUBFILTERS = [
+  { id: "all", label: "All" },
+  { id: "food", label: "Food & Cereals" },
+  { id: "milk", label: "Milk" },
+  { id: "gear", label: "Feeding Gear" },
+] as const;
+
+const BATH_RE = /\b(bath|towel|wash|shampoo|soap|lotion|oil|washcloth|tub|sponge|comb|brush)\b/i;
+const MILK_RE = /\b(milk|formula|lactogen|nan\b|s-?26|enfamil|similac|aptamil|cow'?s milk|stage\s*[1-4])\b/i;
+const FEEDING_GEAR_RE = /\b(bottle|nipple|teat|sippy|cup|bowl|spoon|fork|plate|bib|steriliz|warmer|brush|feeder|pacifier|pump)\b/i;
+
+export function matchesCategorySubfilter(
+  product: Pick<Product, "category" | "name" | "slug" | "sizes" | "description">,
+  category: string,
+  subfilter: string
+): boolean {
+  if (!subfilter || subfilter === "all") return true;
+  const hay = `${product.name} ${product.slug} ${product.description}`;
+  if (category === "Care") {
+    const diaperLike = isDiaperProduct(product) || /\b(wipe|wipes|changing mat|diaper cream|rash cream)\b/i.test(hay);
+    if (subfilter === "diapers") return diaperLike;
+    if (subfilter === "bath") return BATH_RE.test(hay) || !diaperLike;
+    return true;
+  }
+  if (category === "Nutrition") {
+    const isGear = FEEDING_GEAR_RE.test(hay);
+    const isMilk = MILK_RE.test(hay);
+    if (subfilter === "gear") return isGear;
+    if (subfilter === "milk") return isMilk && !isGear;
+    if (subfilter === "food") return !isGear && !isMilk;
+    return true;
+  }
+  return true;
+}
+
+/**
+ * Excludes BMS-regulated items and Nutrition items from Gift Box eligibility.
+ */
+export function isGiftBoxEligible(
+  product: Pick<CatalogProduct, "price" | "category" | "isBms">
+): boolean {
+  if (product.isBms) return false;
+  if (product.category === "Nutrition") return false;
+  return product.price < 3000;
+}
+
+/**
+ * Parses a YYYY-MM-DD expiry date as UTC midnight; returns null if missing or invalid.
+ */
+function parseExpiryUtc(expiryDate?: string | null): Date | null {
+  if (!expiryDate || !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate.trim())) return null;
+  const [y, m, d] = expiryDate.trim().split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+    return null;
+  }
+  return dt;
+}
+
+/**
+ * Returns true if expiryDate is earlier than today (UTC midnight).
+ */
+export function isExpired(expiryDate?: string | null, now = new Date()): boolean {
+  const exp = parseExpiryUtc(expiryDate);
+  if (!exp) return false;
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return exp.getTime() < todayUtc;
+}
+
+/**
+ * Returns true if expiryDate falls strictly within the next minMonths calendar months (including expired).
+ */
+export function isExpirySoon(
+  expiryDate?: string | null,
+  minMonths = 6,
+  now = new Date()
+): boolean {
+  const exp = parseExpiryUtc(expiryDate);
+  if (!exp) return false;
+  const threshold = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + minMonths, now.getUTCDate())
+  );
+  return exp.getTime() < threshold.getTime();
 }
 
 export function normalizeSizeLabel(size: string): string {
@@ -78,7 +190,7 @@ export function matchAgeAppropriateSize(
     return { status: "ready", size: "" };
   }
 
-  if (product.category === "Diapering") {
+  if (isDiaperProduct(product)) {
     return { status: "needs_choice", reason: "Pick diaper size (by weight)" };
   }
 
@@ -190,7 +302,7 @@ export function resolveBulkAddPlan(
           productId: product.id,
           name: product.name,
           slug: product.slug,
-          reason: product.category === "Diapering" ? "Pick diaper size (by weight)" : "Pick a size",
+          reason: isDiaperProduct(product) ? "Pick diaper size (by weight)" : "Pick a size",
         });
         continue;
       }
@@ -234,6 +346,10 @@ export function getProductCareText(category: string, material: string): string {
       return `${prefix}Gentle wash before first use. Wash with mild detergent and dry in shade.`;
     case "Nursery":
       return `${prefix}Wash fabrics before first use and check mattress or crib fit. Keep loose bedding out of sleep space.`;
+    case "Care":
+      return `${prefix}Store sealed in a cool, dry place. Check pack for baby weight range or bath water warmth before use; never leave a child alone in water.`;
+    case "Nutrition":
+      return `${prefix}Keep sealed in a cool, dry place away from sunlight. Always check batch and expiry date, follow label instructions, and consult your pediatrician for infant feeding guidance.`;
     case "Bath":
       return `${prefix}Check water warmth first and rinse/air-dry items after use. Never leave a child alone in water.`;
     case "Diapering":
@@ -249,11 +365,14 @@ export function getProductCareText(category: string, material: string): string {
 
 /**
  * Returns rounded discount percentage (1–99) when compareAtPrice exceeds price.
+ * Always returns null for BMS-regulated products.
  */
 export function getDiscountPercent(
   price: number,
-  compareAtPrice?: number | null
+  compareAtPrice?: number | null,
+  isBms?: boolean
 ): number | null {
+  if (isBms) return null;
   if (!compareAtPrice || compareAtPrice <= price || price <= 0) return null;
   const pct = Math.round(((compareAtPrice - price) / compareAtPrice) * 100);
   return pct >= 1 && pct <= 99 ? pct : null;

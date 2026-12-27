@@ -114,19 +114,36 @@ export function ProductDetailClient({
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.08em] text-brand-cta">
               {liveProduct.category} &middot; {ageRangeLabel(liveProduct.minAge, liveProduct.maxAge)}
+              {liveProduct.netWeight ? ` · ${liveProduct.netWeight}` : ""}
             </p>
             <h1 className="mt-2 font-display font-semibold text-3xl md:text-4xl leading-tight">
               {liveProduct.name}
             </h1>
             <div className="mt-3 flex items-baseline gap-2.5">
               <Price amount={liveProduct.price} className="text-2xl font-bold text-ink" />
-              {liveProduct.compareAtPrice && liveProduct.compareAtPrice > liveProduct.price && (
-                <Price
-                  amount={liveProduct.compareAtPrice}
-                  className="text-base text-mute line-through"
-                />
-              )}
+              {!liveProduct.isBms &&
+                liveProduct.compareAtPrice &&
+                liveProduct.compareAtPrice > liveProduct.price && (
+                  <Price
+                    amount={liveProduct.compareAtPrice}
+                    className="text-base text-mute line-through"
+                  />
+                )}
             </div>
+            {(liveProduct.expiryDate || liveProduct.isBms) && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-mute">
+                {liveProduct.expiryDate && (
+                  <span className="px-2.5 py-1 rounded-full bg-soft border border-line font-medium tabular-nums">
+                    Best before: {liveProduct.expiryDate}
+                  </span>
+                )}
+                {liveProduct.isBms && (
+                  <span className="px-2.5 py-1 rounded-full bg-soft border border-line font-medium">
+                    Regulated infant nutrition — no promotional discounts.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <p className="text-[15.5px] leading-relaxed text-ink-soft max-w-[46ch]">

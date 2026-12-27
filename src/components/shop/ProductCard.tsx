@@ -43,7 +43,7 @@ export function ProductCard({
   const multiSize = liveProduct.sizes.length > 1;
   const inStockSizes = multiSize ? getInStockSizesCount(liveProduct) : 0;
   const discountPct = !outOfStock
-    ? getDiscountPercent(liveProduct.price, liveProduct.compareAtPrice)
+    ? getDiscountPercent(liveProduct.price, liveProduct.compareAtPrice, liveProduct.isBms)
     : null;
 
   const handleQuickAdd = () => {
@@ -166,11 +166,16 @@ export function ProductCard({
           </Link>
           <div className="mt-1 flex items-baseline gap-2 flex-wrap">
             <Price amount={liveProduct.price} className="text-[14.5px] font-bold text-ink" />
-            {liveProduct.compareAtPrice && liveProduct.compareAtPrice > liveProduct.price && (
-              <Price
-                amount={liveProduct.compareAtPrice}
-                className="text-xs text-mute line-through"
-              />
+            {!liveProduct.isBms &&
+              liveProduct.compareAtPrice &&
+              liveProduct.compareAtPrice > liveProduct.price && (
+                <Price
+                  amount={liveProduct.compareAtPrice}
+                  className="text-xs text-mute line-through"
+                />
+              )}
+            {liveProduct.netWeight && (
+              <span className="text-[11px] font-medium text-mute">{liveProduct.netWeight}</span>
             )}
           </div>
         </div>

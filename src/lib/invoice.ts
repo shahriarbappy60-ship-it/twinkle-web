@@ -105,3 +105,86 @@ export function cleanBusinessProfile(
     dbid: (input?.dbid ?? "").trim(),
   };
 }
+
+export type InvoicePaymentTone = "paid" | "due" | "partial" | "muted";
+
+export interface InvoicePaymentSummary {
+  tone: InvoicePaymentTone;
+  stampLabel: string;
+  statusLabel: string;
+  paidAmount: number | null;
+  dueAmount: number | null;
+  note: string;
+}
+
+/**
+ * Computes strictly factual invoice payment status, paid amount, and balance due
+ * directly from real order fields (never invents partial-advance balances).
+ */
+export function computeInvoicePaymentSummary(
+  input: CodCalculationInput
+): InvoicePaymentSummary {
+  const cod = isCashOnDelivery(input.paymentMethod);
+  const methodLabel = (input.paymentMethod ?? "").trim() || "Payment";
+  const payStatus = (input.paymentStatus ?? "unpaid").toLowerCase();
+  const orderStatus = (input.orderStatus ?? "pending").toLowerCase();
+  const safeTotal = Math.max(0, Math.round(Number(input.total) || 0));
+
+  if (orderStatus === "cancelled") {
+    return {
+      tone: "muted",
+      stampLabel: "CANCELLED",
+      statusLabel: "Order Cancelled",
+      paidAmount: payStatus === "paid" ? safeTotal : 0,
+      dueAmount: 0,
+      note:
+        payStatus === "paid"
+          ? "Order cancelled — please contact support regarding refund status."
+          : "This order has been cancelled. No payment is due.",
+    };
+  }
+
+  if (payStatus === "refunded") {
+    return {
+      tone: "muted",
+      stampLabel: "REFUNDED",
+      statusLabel: "Refunded",
+      paidAmount: 0,
+      dueAmount: 0,
+      note: "This order has been refunded. No payment is due.",
+    };
+  }
+
+  if (payStatus === "paid") {
+    return {
+      tone: "paid",
+      stampLabel: "PAID",
+      statusLabel: cod ? "Paid (Cash on Delivery)" : `Paid (${methodLabel})`,
+      paidAmount: safeTotal,
+      dueAmount: 0,
+      note: "Payment received in full. Thank you for shopping with Twinkle.",
+    };
+  }
+
+  if (payStatus === "partial") {
+    return {
+      tone: "partial",
+      stampLabel: "PARTIAL",
+      statusLabel: "Partial Payment Received",
+      paidAmount: null,
+      dueAmount: null,
+      note: "An advance payment is recorded on this order. Please confirm the exact remaining balance before delivery.",
+    };
+  }
+
+  return {
+    tone: "due",
+    stampLabel: cod ? "DUE · COD" : "PAYMENT DUE",
+    statusLabel: cod ? "Due on Delivery (COD)" : `Payment Due (${methodLabel})`,
+    paidAmount: 0,
+    dueAmount: safeTotal,
+    note: cod
+      ? "Please inspect the sealed parcel and item count upon arrival before paying cash on delivery."
+      : "Payment is pending confirmation. Please contact support if you have already paid.",
+  };
+}

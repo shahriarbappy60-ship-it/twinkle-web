@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import { Check, Plus, X } from "lucide-react";
 import { RIBBONS } from "@/data/products";
-import { getTotalStock, getVariantStock, type CatalogProduct } from "@/lib/catalog-utils";
+import {
+  getTotalStock,
+  getVariantStock,
+  isDiaperProduct,
+  isGiftBoxEligible,
+  type CatalogProduct,
+} from "@/lib/catalog-utils";
 import { AGE_SUBS, AGES } from "@/lib/format";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
@@ -96,7 +102,7 @@ export default function GiftBoxPage() {
 
   const productMap = new Map(products.map((p) => [p.id, p]));
   const eligible = products.filter(
-    (p) => p.minAge <= gift.age! && p.maxAge >= gift.age! && p.price < 3000
+    (p) => p.minAge <= gift.age! && p.maxAge >= gift.age! && isGiftBoxEligible(p)
   );
   const chosen = gift.ids
     .map((id) => productMap.get(id))
@@ -240,7 +246,7 @@ export default function GiftBoxPage() {
                         <span className="font-semibold truncate">{p.name}</span>
                         {!chosenSize && (
                           <span className="text-[11px] font-semibold text-err shrink-0">
-                            {p.category === "Diapering" ? "Pick weight size" : "Pick size"}
+                            {isDiaperProduct(p) ? "Pick weight size" : "Pick size"}
                           </span>
                         )}
                       </div>

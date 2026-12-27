@@ -3,12 +3,31 @@ import { normalizeBDPhone } from "./format";
 
 export const CATEGORY_VALUES = [
   "Clothing",
-  "Diapering",
-  "Bath",
-  "Toys",
+  "Care",
+  "Nutrition",
   "Nursery",
+  "Toys",
   "Travel",
 ] as const;
+
+function isValidIsoDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const [y, m, d] = val.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+const optionalExpiryDateSchema = z
+  .union([z.string().trim(), z.null()])
+  .transform((v) => (v && v.length > 0 ? v : null))
+  .refine((v) => v === null || isValidIsoDate(v), {
+    message: "Expiry date must be in YYYY-MM-DD format",
+  })
+  .optional();
 
 export const RIBBON_VALUES = [
   "indigo",
@@ -148,6 +167,9 @@ export const productInputSchema = z
     description: z.string().trim().max(800).default(""),
     image: safeImageUrl,
     gallery: z.array(safeImageUrl).max(8).optional().default([]),
+    netWeight: z.string().trim().max(40).optional().default(""),
+    expiryDate: optionalExpiryDateSchema,
+    isBms: z.boolean().optional().default(false),
     featured: z.boolean().default(false),
     active: z.boolean().default(true),
     sortOrder: z.coerce.number().int().min(0).max(10000).optional().default(100),
@@ -187,6 +209,9 @@ export const productPatchSchema = z
     description: z.string().trim().max(800).optional(),
     image: safeImageUrl.optional(),
     gallery: z.array(safeImageUrl).max(8).optional(),
+    netWeight: z.string().trim().max(40).optional(),
+    expiryDate: optionalExpiryDateSchema,
+    isBms: z.boolean().optional(),
     featured: z.boolean().optional(),
     active: z.boolean().optional(),
     sortOrder: z.coerce.number().int().min(0).max(10000).optional(),

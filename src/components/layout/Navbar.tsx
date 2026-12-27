@@ -120,7 +120,7 @@ export function Navbar() {
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label={`Open bag (${count} ${count === 1 ? "item" : "items"})`}
-            className="h-10 lg:h-11 pl-3 pr-2 lg:pl-3.5 lg:pr-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5 lg:gap-2 text-sm font-semibold text-ink hover:border-line-strong transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="hidden md:inline-flex h-10 lg:h-11 pl-3 pr-2 lg:pl-3.5 lg:pr-2.5 rounded-full bg-surface border border-line items-center gap-1.5 lg:gap-2 text-sm font-semibold text-ink hover:border-line-strong transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             <ShoppingBag className="w-[18px] h-[18px] shrink-0" strokeWidth={1.8} />
             <span className="hidden lg:inline">Bag</span>

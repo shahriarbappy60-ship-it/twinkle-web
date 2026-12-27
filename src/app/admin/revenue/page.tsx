@@ -123,16 +123,16 @@ export default function AdminRevenuePage() {
       tone: "text-brand-cta bg-brand-soft",
     },
     {
-      label: "Collected (Paid)",
+      label: "Collected",
       value: s ? `৳${s.collectedAmount.toLocaleString("en-IN")}` : "—",
-      hint: "Received payments",
+      hint: "",
       icon: CheckCircle2,
       tone: "text-ok bg-ok/10",
     },
     {
-      label: "Due (Unpaid)",
+      label: "Due",
       value: s ? `৳${s.dueAmount.toLocaleString("en-IN")}` : "—",
-      hint: "Pending / COD due",
+      hint: "",
       icon: Clock,
       tone: "text-amber-600 dark:text-amber-400 bg-amber-500/12",
     },
@@ -141,9 +141,9 @@ export default function AdminRevenuePage() {
       value: s ? `৳${s.estimatedProfit.toLocaleString("en-IN")}${s.profitIncomplete ? "*" : ""}` : "—",
       hint: s
         ? s.profitIncomplete
-          ? `Missing cost on ${s.missingCostLines} line${s.missingCostLines === 1 ? "" : "s"}`
-          : `Cost: ৳${s.productCost.toLocaleString("en-IN")}`
-        : "Excl. delivery",
+          ? `${s.missingCostLines} missing cost`
+          : `Cost ৳${s.productCost.toLocaleString("en-IN")}`
+        : "",
       icon: s?.profitIncomplete ? AlertCircle : Wallet,
       tone: s?.profitIncomplete
         ? "text-amber-600 dark:text-amber-400 bg-amber-500/12"
@@ -154,7 +154,7 @@ export default function AdminRevenuePage() {
   return (
     <AdminShell
       title="Revenue"
-      subtitle={data?.bounds.label || "Simple sales, collected cash, and profit summary"}
+      subtitle={data?.bounds.label}
       action={
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -225,17 +225,14 @@ export default function AdminRevenuePage() {
         )}
 
         {/* Mobile CSV export button */}
-        <div className="sm:hidden flex items-center justify-between gap-2 pt-1 border-t border-line">
-          <p className="text-[11px] text-mute truncate">
-            Bangladesh time (UTC+6)
-          </p>
+        <div className="sm:hidden flex justify-end pt-1 border-t border-line">
           <button
             type="button"
             disabled={!data || data.orders.length === 0}
             onClick={handleExportCsv}
-            className="h-8 px-3 rounded-full bg-soft text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
+            className="h-9 px-3.5 rounded-full bg-soft text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
           >
-            <Download className="w-3.5 h-3.5" /> Export CSV
+            <Download className="w-3.5 h-3.5" /> CSV
           </button>
         </div>
       </div>
@@ -270,15 +267,15 @@ export default function AdminRevenuePage() {
 
       {/* Missing unit cost notice */}
       {s && s.missingCostLines > 0 && (
-        <div className="rounded-2xl bg-brand-soft border border-line px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <p className="flex items-center gap-2 text-ink">
+        <div className="rounded-2xl bg-brand-soft border border-line px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <p className="flex items-center gap-2 text-ink min-w-0">
             <AlertCircle className="w-4 h-4 text-brand-cta shrink-0" />
-            <span>
-              <strong>{s.missingCostLines}</strong> sold item line{s.missingCostLines === 1 ? " has" : "s have"} no unit cost set. Add Unit Cost in Products for exact profit.
+            <span className="truncate">
+              <strong>{s.missingCostLines}</strong> missing unit cost
             </span>
           </p>
-          <Link href="/admin/products" className="font-bold text-brand-cta hover:underline whitespace-nowrap">
-            Update costs →
+          <Link href="/admin/products" className="font-bold text-brand-cta hover:underline whitespace-nowrap shrink-0">
+            Update →
           </Link>
         </div>
       )}
@@ -324,26 +321,22 @@ export default function AdminRevenuePage() {
         </section>
 
         <section className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-5 shadow-[var(--shadow-xs)] space-y-3">
-          <h2 className="font-display font-semibold text-base sm:text-lg">Simple calculation</h2>
+          <h2 className="font-display font-semibold text-base sm:text-lg">Summary</h2>
           <div className="space-y-2.5 text-sm">
             <div className="flex justify-between gap-3">
-              <span className="text-mute">Product sales (subtotal)</span>
+              <span className="text-mute">Subtotal</span>
               <Price amount={s?.subtotalSales ?? 0} className="font-semibold" />
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-mute">Delivery fees</span>
+              <span className="text-mute">Delivery</span>
               <Price amount={s?.deliveryTotal ?? 0} className="font-semibold" />
             </div>
             <div className="flex justify-between gap-3 pt-2 border-t border-line font-bold">
-              <span>Total sales</span>
+              <span>Total</span>
               <Price amount={s?.totalSales ?? 0} />
             </div>
-            <div className="flex justify-between gap-3 pt-2 text-xs text-mute">
-              <span>Est. profit formula</span>
-              <span className="text-right">Subtotal − Product cost</span>
-            </div>
-            <div className="flex justify-between gap-3 text-xs">
-              <span className="text-mute">Product cost (unit cost)</span>
+            <div className="flex justify-between gap-3 text-xs pt-1">
+              <span className="text-mute">Product cost</span>
               <Price amount={s?.productCost ?? 0} className="font-semibold" />
             </div>
             <div className="flex justify-between gap-3 pt-2 border-t border-line">

@@ -8,6 +8,7 @@ import {
   computeChecklistSummary,
   getTotalStock,
   getVariantStock,
+  isDiaperProduct,
   resolveBulkAddPlan,
   type BulkAddSkippedItem,
 } from "@/lib/catalog-utils";
@@ -133,7 +134,7 @@ export default function ChecklistPage() {
                     const on = selectedIds.includes(id);
                     const totalStock = getTotalStock(p);
                     const soldOut = totalStock <= 0;
-                    const needsDiaperConfirm = p.category === "Diapering" && p.sizes.length > 0;
+                    const needsDiaperConfirm = isDiaperProduct(p) && p.sizes.length > 0;
                     const showSizes = p.sizes.length > 1 || needsDiaperConfirm;
 
                     return (

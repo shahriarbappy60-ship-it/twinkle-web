@@ -4,13 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ExternalLink,
   LayoutDashboard,
   LogOut,
+  Moon,
   Package,
   Settings,
   ShoppingBag,
+  Sun,
   TrendingUp,
 } from "lucide-react";
+import { useTheme } from "@/components/theme-provider";
 import { cn } from "@/lib/cn";
 
 const NAV_ITEMS = [
@@ -34,7 +38,13 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const [status, setStatus] = useState<"checking" | "ok" | "unconfigured">("checking");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,10 +85,13 @@ export function AdminShell({
     router.replace("/admin/login");
   };
 
+  const isDark = mounted && resolvedTheme === "dark";
+  const toggleTheme = () => setTheme(isDark ? "light" : "dark");
+
   if (status === "checking") {
     return (
-      <div className="max-w-[1200px] mx-auto px-4 py-24 text-center text-sm text-mute">
-        Checking admin session...
+      <div className="min-h-screen flex items-center justify-center px-4 text-sm text-mute">
+        Loading...
       </div>
     );
   }
@@ -99,104 +112,142 @@ export function AdminShell({
   }
 
   return (
-    <div className="max-w-[1260px] mx-auto md:px-6 md:py-8">
+    <div className="min-h-screen flex flex-col md:flex-row bg-bg">
       {/* Mobile sticky top bar */}
-      <header className="md:hidden sticky top-0 z-30 h-14 px-4 bg-bg/90 backdrop-blur-md border-b border-line flex items-center justify-between gap-3">
+      <header className="md:hidden sticky top-0 z-30 h-14 px-4 bg-bg/92 backdrop-blur-md border-b border-line flex items-center justify-between gap-2">
         <Link href="/admin" className="flex items-center gap-2.5 min-w-0">
           <img
             src="/brand/twinkle-mark.png"
             alt="Twinkle"
             className="w-8 h-8 rounded-xl object-cover shrink-0 shadow-[var(--shadow-xs)]"
           />
-          <div className="min-w-0">
-            <p className="font-display font-semibold text-sm leading-tight truncate">
-              Twinkle CMS
-            </p>
-            <p className="text-[10.5px] text-mute leading-tight">Admin panel</p>
-          </div>
+          <p className="font-display font-semibold text-base leading-tight truncate">
+            Twinkle
+          </p>
         </Link>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="h-9 px-3 rounded-full bg-soft text-xs font-semibold text-mute hover:bg-err/10 hover:text-err inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
-          aria-label="Sign out"
-        >
-          <LogOut className="w-3.5 h-3.5" /> Sign out
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={mounted ? (isDark ? "Switch to light mode" : "Switch to dark mode") : "Toggle color theme"}
+            className="w-9 h-9 rounded-full bg-surface border border-line grid place-items-center text-ink hover:border-line-strong transition-colors cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="w-4 h-4" strokeWidth={1.8} />
+            ) : (
+              <Moon className="w-4 h-4" strokeWidth={1.8} />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="h-9 px-3 rounded-full bg-[var(--err-bg)] border border-err/20 text-xs font-semibold text-err hover:bg-err/20 hover:border-err/30 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            aria-label="Sign out"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign out
+          </button>
+        </div>
       </header>
 
-      <div className="flex flex-col md:flex-row md:gap-8">
-        {/* Desktop sidebar */}
-        <aside className="hidden md:block md:w-[220px] shrink-0">
-          <div className="md:sticky md:top-8 rounded-3xl bg-surface border border-line p-3 shadow-[var(--shadow-xs)]">
-            <div className="px-3 pt-2 pb-3 mb-2 border-b border-line flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src="/brand/twinkle-mark.png"
-                  alt="Twinkle"
-                  className="w-7 h-7 rounded-lg object-cover shrink-0"
-                />
-                <div className="min-w-0">
-                  <p className="font-display font-semibold text-sm leading-tight truncate">
-                    Twinkle CMS
-                  </p>
-                  <p className="text-[10.5px] text-mute">Admin</p>
-                </div>
-              </div>
-            </div>
+      {/* Desktop full-height docked sidebar */}
+      <aside className="hidden md:flex md:flex-col md:w-[232px] lg:w-[248px] shrink-0 md:sticky md:top-0 md:h-screen bg-surface border-r border-line">
+        <div className="h-16 px-5 border-b border-line flex items-center gap-2.5 shrink-0">
+          <Link href="/admin" className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/brand/twinkle-mark.png"
+              alt="Twinkle"
+              className="w-8 h-8 rounded-xl object-cover shrink-0 shadow-[var(--shadow-xs)]"
+            />
+            <span className="font-display font-semibold text-lg leading-none truncate">
+              Twinkle
+            </span>
+          </Link>
+        </div>
 
-            <nav aria-label="Admin navigation" className="flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => {
-                const active =
-                  item.href === "/admin"
-                    ? pathname === "/admin"
-                    : pathname.startsWith(item.href);
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={cn(
-                      "flex items-center gap-2.5 px-3 h-10 rounded-2xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0",
-                      active
-                        ? "bg-brand-soft text-brand-cta"
-                        : "text-mute hover:bg-soft hover:text-ink"
-                    )}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
-
-            <div className="flex flex-col gap-1 mt-3 pt-3 border-t border-line">
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center gap-2.5 px-3 h-9 rounded-xl text-xs font-semibold text-mute hover:bg-err/10 hover:text-err transition-colors text-left cursor-pointer"
+        <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-1">
+          {NAV_ITEMS.map((item) => {
+            const active =
+              item.href === "/admin"
+                ? pathname === "/admin"
+                : pathname.startsWith(item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-3 px-3.5 h-10 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0",
+                  active
+                    ? "bg-brand-soft text-brand-cta"
+                    : "text-mute hover:bg-soft hover:text-ink"
+                )}
               >
-                <LogOut className="w-3.5 h-3.5" /> Sign out
-              </button>
-            </div>
-          </div>
-        </aside>
+                <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={active ? 2.1 : 1.75} />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
 
-        {/* Main content */}
-        <main className="flex-1 min-w-0 px-4 md:px-0 pt-5 md:pt-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0 space-y-5 md:space-y-6">
-          <div className="flex items-start justify-between gap-3">
+        <div className="mt-auto p-3 border-t border-line flex flex-col gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={mounted ? (isDark ? "Switch to light mode" : "Switch to dark mode") : "Toggle color theme"}
+            className="flex items-center justify-between gap-2.5 px-3.5 h-10 rounded-xl text-sm font-semibold text-mute hover:bg-soft hover:text-ink transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-3">
+              {isDark ? (
+                <Sun className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
+              ) : (
+                <Moon className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
+              )}
+              <span>{mounted ? (isDark ? "Light mode" : "Dark mode") : "Theme"}</span>
+            </span>
+          </button>
+
+          <Link
+            href="/"
+            target="_blank"
+            rel="noopener"
+            className="flex items-center gap-3 px-3.5 h-10 rounded-xl text-sm font-semibold text-mute hover:bg-soft hover:text-ink transition-colors whitespace-nowrap"
+          >
+            <ExternalLink className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
+            View store
+          </Link>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex items-center gap-3 px-3.5 h-10 rounded-xl bg-[var(--err-bg)] border border-err/20 text-sm font-semibold text-err hover:bg-err/20 hover:border-err/30 transition-colors text-left cursor-pointer"
+          >
+            <LogOut className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main full-width workspace */}
+      <main className="flex-1 min-w-0">
+        <div className="w-full max-w-[1440px] mx-auto px-4 md:px-7 lg:px-10 pt-5 md:pt-8 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-10 space-y-5 md:space-y-6">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="font-display font-semibold text-2xl md:text-3xl tracking-tight leading-tight">
+              <h1 className="font-display font-semibold text-2xl md:text-[1.75rem] tracking-tight leading-tight">
                 {title}
               </h1>
-              {subtitle && <p className="text-xs sm:text-sm text-mute mt-0.5 leading-snug">{subtitle}</p>}
+              {subtitle && (
+                <p className="text-xs sm:text-sm text-mute mt-0.5 leading-snug truncate">
+                  {subtitle}
+                </p>
+              )}
             </div>
             {action && <div className="shrink-0">{action}</div>}
           </div>
 
           {children}
-        </main>
-      </div>
+        </div>
+      </main>
 
       {/* Mobile fixed bottom navigation */}
       <nav

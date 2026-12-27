@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Search, X } from "lucide-react";
+import { Heart, Search, X } from "lucide-react";
 import { getTotalStock } from "@/lib/catalog-utils";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { CARE_TOPICS } from "@/data/care";
@@ -14,6 +14,7 @@ import { Price } from "@/components/ui/price";
 export function SearchModal() {
   const open = useTwinkleStore((s) => s.searchOpen);
   const setOpen = useTwinkleStore((s) => s.setSearchOpen);
+  const wishCount = useTwinkleStore((s) => s.wish.length);
   const products = useCatalogStore((s) => s.products);
   const loaded = useCatalogStore((s) => s.loaded);
   const loading = useCatalogStore((s) => s.loading);
@@ -108,6 +109,24 @@ export function SearchModal() {
             </div>
 
             <div className="overflow-y-auto p-2">
+              {!clean && (
+                <Link
+                  href="/saved"
+                  onClick={() => setOpen(false)}
+                  className="mb-1.5 flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl bg-soft/70 hover:bg-brand-soft transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-ink">
+                    <Heart className="w-4 h-4 text-blush-ink" />
+                    Saved items
+                  </span>
+                  {wishCount > 0 && (
+                    <span className="min-w-5 h-5 px-1.5 rounded-full bg-blush-soft text-blush-ink text-[11px] font-bold grid place-items-center tabular-nums">
+                      {wishCount}
+                    </span>
+                  )}
+                </Link>
+              )}
+
               {careMatches.length > 0 && (
                 <div className="mb-2">
                   <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-mute">

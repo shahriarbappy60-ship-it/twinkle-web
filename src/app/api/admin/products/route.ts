@@ -102,6 +102,9 @@ export async function POST(req: Request) {
 
     const sizesForJson = normalizedVariants.map((v) => v.size).filter(Boolean);
     const totalStock = normalizedVariants.reduce((sum, v) => sum + v.stock, 0);
+    const isBms = Boolean(data.isBms);
+    const effectiveCompareAtPrice = isBms ? null : (data.compareAtPrice ?? null);
+    const effectiveFeatured = isBms ? 0 : (data.featured ? 1 : 0);
 
     const statements: D1PreparedStatement[] = [
       db
@@ -109,15 +112,16 @@ export async function POST(req: Request) {
           `INSERT INTO products (
             slug, name, category, price, compare_at_price, cost_price, stock,
             min_age, max_age, material, sizes_json, description,
-            image_url, gallery_json, featured, active, sort_order
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            image_url, gallery_json, net_weight, expiry_date, is_bms,
+            featured, active, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           slug,
           data.name,
           data.category,
           data.price,
-          data.compareAtPrice ?? null,
+          effectiveCompareAtPrice,
           data.costPrice ?? 0,
           totalStock,
           data.minAge,
@@ -127,7 +131,10 @@ export async function POST(req: Request) {
           data.description,
           data.image,
           JSON.stringify(data.gallery ?? []),
-          data.featured ? 1 : 0,
+          data.netWeight ?? "",
+          data.expiryDate ?? null,
+          isBms ? 1 : 0,
+          effectiveFeatured,
           data.active ? 1 : 0,
           data.sortOrder ?? 100
         ),

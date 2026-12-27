@@ -30,12 +30,12 @@ import type { AdminOrderDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
 
 const STATUS_STYLE: Record<OrderStatus, string> = {
-  pending: "bg-brand-soft text-brand-cta",
+  pending: "bg-amber-500/14 text-amber-700 dark:text-amber-300",
   confirmed: "bg-brand-soft text-brand-cta",
-  packed: "bg-soft text-ink",
-  shipped: "bg-soft text-ink",
-  delivered: "bg-ok/10 text-ok",
-  cancelled: "bg-err/10 text-err",
+  packed: "bg-brand-soft text-brand-cta",
+  shipped: "bg-sky-500/14 text-sky-700 dark:text-sky-300",
+  delivered: "bg-ok/12 text-ok",
+  cancelled: "bg-err/12 text-err",
 };
 
 const RETURN_LABELS: Record<ReturnStatus, string> = {
@@ -207,7 +207,7 @@ export default function AdminOrdersPage() {
   };
 
   return (
-    <AdminShell title="Orders" subtitle="Review orders, transitions, payments, and returns">
+    <AdminShell title="Orders">
       {feedback && (
         <>
           <div className="hidden md:block rounded-2xl bg-brand-soft text-brand-cta px-4 py-2.5 text-xs font-semibold">
@@ -228,7 +228,7 @@ export default function AdminOrdersPage() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search order no, name, or phone..."
+            placeholder="Search..."
             className="w-full h-11 sm:h-10 pl-10 pr-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
           />
         </div>
@@ -543,7 +543,7 @@ export default function AdminOrdersPage() {
                   rel="noopener"
                   className="h-10 px-3 rounded-2xl bg-soft border border-line text-ink text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-brand-cta transition-colors whitespace-nowrap"
                 >
-                  <PackageCheck className="w-3.5 h-3.5 shrink-0" /> Packing Slip
+                  <PackageCheck className="w-3.5 h-3.5 shrink-0" /> <span className="sm:hidden">Slip</span><span className="hidden sm:inline">Packing Slip</span>
                 </Link>
               </div>
 
@@ -592,7 +592,7 @@ export default function AdminOrdersPage() {
 
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-mute mb-2">
-                  Order status (step-by-step)
+                  Status
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   {ORDER_STATUS_VALUES.map((st) => {
@@ -739,7 +739,7 @@ export default function AdminOrdersPage() {
                   rows={2}
                   value={adminNote}
                   onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder="Courier consignment ID, call note..."
+                  placeholder="Note"
                   className="w-full p-3 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
                 />
                 <button

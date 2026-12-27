@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Copy, FileText, Gift } from "lucide-react";
+import { Copy, Download, Gift } from "lucide-react";
 import { RIBBONS } from "@/data/products";
+import { computeInvoicePaymentSummary } from "@/lib/invoice";
 import type { PublicOrderDTO } from "@/lib/db";
 import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import { trackTokenSchema } from "@/lib/validation";
@@ -119,6 +120,14 @@ export function OrderConfirmationClient({ token }: { token: string }) {
     : undefined;
   const maskedPhone = order?.phone ? maskBDPhone(order.phone) : "";
   const maskedAddr = order?.addr ? maskAddress(order.addr) : "";
+  const paySummary = order
+    ? computeInvoicePaymentSummary({
+        paymentMethod: order.pay,
+        paymentStatus: "paymentStatus" in order ? order.paymentStatus : "unpaid",
+        orderStatus: "status" in order ? order.status : "pending",
+        total: order.total,
+      })
+    : null;
 
   const copyTrackingLink = () => {
     if (typeof window === "undefined") return;
@@ -154,11 +163,31 @@ export function OrderConfirmationClient({ token }: { token: string }) {
         {order && (
           <div className="mt-6 space-y-3 text-left">
             <div className="rounded-2xl bg-soft p-4 flex items-center justify-between gap-3 text-sm">
-              <span className="inline-flex items-center gap-2.5 text-mute min-w-0">
+              <div className="inline-flex items-center gap-2.5 text-mute min-w-0">
                 <PaymentLogo method={order.pay} className="h-7 px-1.5" />
-                <span className="truncate">{order.pay}</span>
-              </span>
-              <Price amount={order.total} className="font-bold text-base shrink-0" />
+                <div className="min-w-0 leading-tight">
+                  <span className="block truncate text-ink font-medium">{order.pay}</span>
+                  {paySummary && (
+                    <span className="block text-[11px] text-mute">{paySummary.statusLabel}</span>
+                  )}
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <Price amount={order.total} className="font-bold text-base block" />
+                {paySummary && (
+                  <span
+                    className={`inline-block mt-0.5 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${
+                      paySummary.tone === "paid"
+                        ? "bg-ok/15 text-ok"
+                        : paySummary.tone === "due"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "bg-surface text-mute"
+                    }`}
+                  >
+                    {paySummary.stampLabel}
+                  </span>
+                )}
+              </div>
             </div>
 
             {(maskedPhone || maskedAddr) && (
@@ -216,10 +245,10 @@ export function OrderConfirmationClient({ token }: { token: string }) {
           </Link>
           <Link
             href={`/order/${encodeURIComponent(cleanToken)}/invoice`}
-            className="h-11 px-4 rounded-full bg-soft text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-brand-soft"
+            className="h-11 px-5 rounded-full bg-surface border border-line-strong text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-brand-soft hover:border-brand-cta/40 transition-colors"
           >
-            <FileText className="w-3.5 h-3.5" />
-            Download / Print invoice
+            <Download className="w-4 h-4 text-brand-cta" />
+            Download Invoice
           </Link>
           <button
             type="button"

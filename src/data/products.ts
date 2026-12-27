@@ -1,4 +1,10 @@
-export type CategoryName = "Clothing" | "Diapering" | "Bath" | "Toys" | "Nursery" | "Travel";
+export type CategoryName =
+  | "Clothing"
+  | "Care"
+  | "Nutrition"
+  | "Nursery"
+  | "Toys"
+  | "Travel";
 
 export interface Product {
   id: number;
@@ -12,6 +18,9 @@ export interface Product {
   sizes: string[];
   description: string;
   image: string;
+  netWeight?: string;
+  expiryDate?: string | null;
+  isBms?: boolean;
   featured?: boolean;
 }
 
@@ -22,10 +31,10 @@ export interface CategoryInfo {
 
 export const CATEGORIES: CategoryInfo[] = [
   { name: "Clothing", cover: "/products/p1.jpg" },
-  { name: "Diapering", cover: "/products/p5.jpg" },
-  { name: "Bath", cover: "/products/p7.jpg" },
-  { name: "Toys", cover: "/products/p10.svg" },
+  { name: "Care", cover: "/products/p7.jpg" },
+  { name: "Nutrition", cover: "/products/p29.svg" },
   { name: "Nursery", cover: "/products/p12.jpg" },
+  { name: "Toys", cover: "/products/p10.svg" },
   { name: "Travel", cover: "/products/p15.svg" },
 ];
 
@@ -49,17 +58,15 @@ export const PRODUCTS: Product[] = [
   { id: 25, slug: "ribbed-cotton-cardigan", name: "Ribbed cardigan", category: "Clothing", price: 980, minAge: 0, maxAge: 4, material: "Knit organic cotton", sizes: ["0–3 m", "3–6 m", "6–12 m", "1–2 y", "2–3 y"], description: "Layer-friendly knit cardigan with smooth round buttons.", image: "/products/p25.svg" },
   { id: 26, slug: "muslin-bib-set", name: "Muslin bib set, 3 pcs", category: "Clothing", price: 420, minAge: 0, maxAge: 3, material: "4-layer cotton muslin", sizes: [], description: "Soft crinkled bandana bibs with adjustable nickel-free snaps.", image: "/products/p26.svg" },
 
-  // Diapering (4)
-  { id: 5, slug: "newborn-diapers-44", name: "Newborn diapers, 44 pcs", category: "Diapering", price: 780, minAge: 0, maxAge: 0, material: "Breathable soft core", sizes: ["NB (up to 5 kg)"], description: "Gentle tape diapers with a wetness indicator line.", image: "/products/p5.jpg", featured: true },
-  { id: 6, slug: "pull-up-pants-32", name: "Pull-up pants, 32 pcs", category: "Diapering", price: 990, minAge: 2, maxAge: 4, material: "Stretchy waistband", sizes: ["M", "L", "XL"], description: "Easy pull-on pants for wiggly crawlers and busy movers.", image: "/products/p6.jpg" },
-  { id: 17, slug: "unscented-baby-wipes", name: "Unscented wipes", category: "Diapering", price: 260, minAge: 0, maxAge: 5, material: "99% water, fragrance-free", sizes: [], description: "Gentle wipes with a moisture-lock flip lid.", image: "/products/p17.svg" },
-  { id: 18, slug: "folding-changing-mat", name: "Folding changing mat", category: "Diapering", price: 690, minAge: 0, maxAge: 3, material: "Wipe-clean cotton", sizes: [], description: "Padded mat that folds flat into any everyday bag.", image: "/products/p18.svg" },
-
-  // Bath (4)
-  { id: 7, slug: "hooded-bath-towel", name: "Hooded bath towel", category: "Bath", price: 650, minAge: 0, maxAge: 4, material: "Thick cotton terry", sizes: [], description: "Plush towel with a cozy bear-ear hood for post-bath warmth.", image: "/products/p7.jpg" },
-  { id: 8, slug: "baby-wash-shampoo", name: "Baby wash & shampoo", category: "Bath", price: 540, minAge: 0, maxAge: 5, material: "Mild tear-free formula", sizes: [], description: "Gentle daily wash. Read the label and patch test first.", image: "/products/p8.svg" },
-  { id: 19, slug: "muslin-washcloths-4", name: "Muslin washcloths, 4 pcs", category: "Bath", price: 390, minAge: 0, maxAge: 4, material: "Soft cotton muslin", sizes: [], description: "Four gentle woven squares for faces and bath time.", image: "/products/p19.svg" },
-  { id: 20, slug: "baby-bath-tub", name: "Baby bath tub", category: "Bath", price: 1650, minAge: 0, maxAge: 2, material: "BPA-free matte tub", sizes: [], description: "Rounded tub with drain plug. Never leave a child alone in water.", image: "/products/p20.svg" },
+  // Care — Diapering & Bath (8)
+  { id: 5, slug: "newborn-diapers-44", name: "Newborn diapers, 44 pcs", category: "Care", price: 780, minAge: 0, maxAge: 0, material: "Breathable soft core", sizes: ["NB (up to 5 kg)"], description: "Gentle tape diapers with a wetness indicator line.", image: "/products/p5.jpg", featured: true },
+  { id: 6, slug: "pull-up-pants-32", name: "Pull-up pants, 32 pcs", category: "Care", price: 990, minAge: 2, maxAge: 4, material: "Stretchy waistband", sizes: ["M", "L", "XL"], description: "Easy pull-on pants for wiggly crawlers and busy movers.", image: "/products/p6.jpg" },
+  { id: 17, slug: "unscented-baby-wipes", name: "Unscented wipes", category: "Care", price: 260, minAge: 0, maxAge: 5, material: "99% water, fragrance-free", sizes: [], description: "Gentle wipes with a moisture-lock flip lid.", image: "/products/p17.svg" },
+  { id: 18, slug: "folding-changing-mat", name: "Folding changing mat", category: "Care", price: 690, minAge: 0, maxAge: 3, material: "Wipe-clean cotton", sizes: [], description: "Padded mat that folds flat into any everyday bag.", image: "/products/p18.svg" },
+  { id: 7, slug: "hooded-bath-towel", name: "Hooded bath towel", category: "Care", price: 650, minAge: 0, maxAge: 4, material: "Thick cotton terry", sizes: [], description: "Plush towel with a cozy bear-ear hood for post-bath warmth.", image: "/products/p7.jpg" },
+  { id: 8, slug: "baby-wash-shampoo", name: "Baby wash & shampoo", category: "Care", price: 540, minAge: 0, maxAge: 5, material: "Mild tear-free formula", sizes: [], description: "Gentle daily wash. Read the label and patch test first.", image: "/products/p8.svg" },
+  { id: 19, slug: "muslin-washcloths-4", name: "Muslin washcloths, 4 pcs", category: "Care", price: 390, minAge: 0, maxAge: 4, material: "Soft cotton muslin", sizes: [], description: "Four gentle woven squares for faces and bath time.", image: "/products/p19.svg" },
+  { id: 20, slug: "baby-bath-tub", name: "Baby bath tub", category: "Care", price: 1650, minAge: 0, maxAge: 2, material: "BPA-free matte tub", sizes: [], description: "Rounded tub with drain plug. Never leave a child alone in water.", image: "/products/p20.svg" },
 
   // Toys (4)
   { id: 9, slug: "plush-bunny", name: "Plush bunny", category: "Toys", price: 750, minAge: 2, maxAge: 5, material: "Soft linen plush", sizes: [], description: "Huggable heirloom bunny with baby-safe stitched eyes.", image: "/products/p9.jpg" },

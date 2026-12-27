@@ -139,6 +139,7 @@ function createStep5Db({ seedLegacyOrders = false } = {}) {
   }
 
   sqlite.exec(readMigration("0007_step5_invoices.sql"));
+  sqlite.exec(readMigration("0008_nutrition_category.sql"));
   return { sqlite, d1: createD1Shim(sqlite) };
 }
 
@@ -505,10 +506,94 @@ test("Admin orders search matches invoice_no, stats exclude refunded/failed reve
     assert.equal(sqlite.prepare("SELECT id FROM media WHERE id = ?").get(orphanId), undefined);
     assert.equal(sqlite.prepare("SELECT id FROM media WHERE id = ?").get(sharedId)?.id, sharedId);
 
-    // 4. TrackClient renders Download / Print invoice link strictly for token sessions
+    // 4. TrackClient renders Download Invoice (PDF) link for verified token sessions and verified no+phone lookups
     const trackSrc = readRepoFile("src/components/track/TrackClient.tsx");
-    assert.equal(trackSrc.includes("Download / Print invoice"), true);
+    assert.equal(trackSrc.includes("Download Invoice (PDF)"), true);
     assert.equal(trackSrc.includes("tokenParam && trackTokenSchema.safeParse(tokenParam).success"), true);
+    assert.equal(trackSrc.includes("found?.invoicePath"), true);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("computeInvoicePaymentSummary reports real COD due vs paid/partial/refunded/cancelled and manual track returns invoicePath", async () => {
+  const invoiceLib = loadTsModule("src/lib/invoice.ts");
+  const trackRoute = loadTsModule("src/app/api/orders/track/route.ts", realEnvMocks);
+  const codDue = invoiceLib.computeInvoicePaymentSummary({
+    paymentMethod: "Cash on delivery",
+    paymentStatus: "unpaid",
+    orderStatus: "confirmed",
+    total: 1450,
+  });
+  assert.equal(codDue.tone, "due");
+  assert.equal(codDue.stampLabel, "DUE · COD");
+  assert.equal(codDue.paidAmount, 0);
+  assert.equal(codDue.dueAmount, 1450);
+
+  const codPaid = invoiceLib.computeInvoicePaymentSummary({
+    paymentMethod: "Cash on delivery",
+    paymentStatus: "paid",
+    orderStatus: "delivered",
+    total: 1450,
+  });
+  assert.equal(codPaid.tone, "paid");
+  assert.equal(codPaid.stampLabel, "PAID");
+  assert.equal(codPaid.paidAmount, 1450);
+  assert.equal(codPaid.dueAmount, 0);
+
+  const partial = invoiceLib.computeInvoicePaymentSummary({
+    paymentMethod: "Cash on delivery",
+    paymentStatus: "partial",
+    orderStatus: "packed",
+    total: 1450,
+  });
+  assert.equal(partial.tone, "partial");
+  assert.equal(partial.paidAmount, null);
+  assert.equal(partial.dueAmount, null);
+
+  const refunded = invoiceLib.computeInvoicePaymentSummary({
+    paymentMethod: "bKash",
+    paymentStatus: "refunded",
+    orderStatus: "delivered",
+    total: 1450,
+  });
+  assert.equal(refunded.tone, "muted");
+  assert.equal(refunded.stampLabel, "REFUNDED");
+  assert.equal(refunded.dueAmount, 0);
+
+  const cancelled = invoiceLib.computeInvoicePaymentSummary({
+    paymentMethod: "Cash on delivery",
+    paymentStatus: "unpaid",
+    orderStatus: "cancelled",
+    total: 1450,
+  });
+  assert.equal(cancelled.tone, "muted");
+  assert.equal(cancelled.stampLabel, "CANCELLED");
+  assert.equal(cancelled.dueAmount, 0);
+
+  const prepaidPaid = invoiceLib.computeInvoicePaymentSummary({
+    paymentMethod: "bKash",
+    paymentStatus: "paid",
+    orderStatus: "confirmed",
+    total: 1450,
+  });
+  assert.equal(prepaidPaid.tone, "paid");
+  assert.equal(prepaidPaid.paidAmount, 1450);
+  assert.equal(prepaidPaid.dueAmount, 0);
+
+  // Manual track lookup returns invoicePath without exposing raw accessToken
+  const { sqlite, d1 } = createStep5Db({ seedLegacyOrders: true });
+  activeEnv = { ...activeEnv, DB: d1 };
+  try {
+    const res = await trackRoute.GET(
+      new Request("https://twinkle.test/api/orders/track?no=TW-100001&phone=01711111111", {
+        headers: { "CF-Connecting-IP": "10.0.0.88" },
+      })
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.order.invoicePath, "/order/11111111111111111111111111111111/invoice");
+    assert.equal("accessToken" in body.order, false);
   } finally {
     sqlite.close();
   }

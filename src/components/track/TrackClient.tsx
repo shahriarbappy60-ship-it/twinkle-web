@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { FileText, Gift } from "lucide-react";
+import { Download, Gift } from "lucide-react";
 import { RIBBONS } from "@/data/products";
+import { computeInvoicePaymentSummary } from "@/lib/invoice";
 import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import { trackSchema, trackTokenSchema } from "@/lib/validation";
 import { useTwinkleStore, type OrderRecord } from "@/store/useTwinkleStore";
@@ -13,6 +14,8 @@ import { Price } from "@/components/ui/price";
 
 type TrackedOrder = OrderRecord & {
   status?: string;
+  paymentStatus?: string;
+  invoicePath?: string;
   events?: { status: string; note: string; at: string }[];
 };
 
@@ -147,6 +150,18 @@ export function TrackClient() {
 
   const maskedPhone = found?.phone ? maskBDPhone(found.phone) : "";
   const maskedAddr = found?.addr ? maskAddress(found.addr) : "";
+  const invoiceHref =
+    tokenParam && trackTokenSchema.safeParse(tokenParam).success
+      ? `/order/${encodeURIComponent(tokenParam)}/invoice`
+      : found?.invoicePath || "";
+  const paySummary = found
+    ? computeInvoicePaymentSummary({
+        paymentMethod: found.pay,
+        paymentStatus: found.paymentStatus,
+        orderStatus: found.status,
+        total: found.total,
+      })
+    : null;
 
   return (
     <div className="max-w-[560px] mx-auto px-4 md:px-6 pt-8 pb-16">
@@ -322,18 +337,33 @@ export function TrackClient() {
           )}
 
           <div className="mt-6 pt-4 border-t border-line flex flex-wrap items-center justify-between gap-3 text-sm">
-            <span className="text-mute">{found.pay}</span>
+            <div className="min-w-0">
+              <span className="text-ink font-medium">{found.pay}</span>
+              {paySummary && (
+                <span
+                  className={`ml-2 inline-block text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${
+                    paySummary.tone === "paid"
+                      ? "bg-ok/15 text-ok"
+                      : paySummary.tone === "due"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        : "bg-soft text-mute"
+                  }`}
+                >
+                  {paySummary.stampLabel}
+                </span>
+              )}
+            </div>
             <Price amount={found.total} className="font-bold" />
           </div>
 
-          {tokenParam && trackTokenSchema.safeParse(tokenParam).success && (
+          {invoiceHref && (
             <div className="mt-4 pt-3 border-t border-line/70 flex justify-end">
               <Link
-                href={`/order/${encodeURIComponent(tokenParam)}/invoice`}
-                className="h-9 px-4 rounded-full bg-soft text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-soft hover:text-brand-cta transition-colors"
+                href={invoiceHref}
+                className="h-10 px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-cta-hover transition-colors"
               >
-                <FileText className="w-3.5 h-3.5" />
-                Download / Print invoice
+                <Download className="w-3.5 h-3.5" />
+                Download Invoice (PDF)
               </Link>
             </div>
           )}

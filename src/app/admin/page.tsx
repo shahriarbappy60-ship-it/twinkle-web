@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowUpRight,
   ChevronRight,
   Package,
   Plus,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Price } from "@/components/ui/price";
+import { cn } from "@/lib/cn";
 
 interface StatsPayload {
   stats: {
@@ -38,11 +38,40 @@ interface StatsPayload {
   }[];
 }
 
+const ORDER_BADGE_TONE: Record<string, string> = {
+  pending: "bg-amber-500/14 text-amber-700 dark:text-amber-300",
+  confirmed: "bg-brand-soft text-brand-cta",
+  packed: "bg-brand-soft text-brand-cta",
+  shipped: "bg-sky-500/14 text-sky-700 dark:text-sky-300",
+  delivered: "bg-ok/12 text-ok",
+  cancelled: "bg-err/12 text-err",
+};
+
+function formatShortDate(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Dhaka",
+  });
+}
+
 export default function AdminOverviewPage() {
   const [data, setData] = useState<StatsPayload | null>(null);
   const [error, setError] = useState("");
+  const [todayLabel, setTodayLabel] = useState("");
 
   useEffect(() => {
+    setTodayLabel(
+      new Date().toLocaleDateString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Dhaka",
+      })
+    );
     fetch("/api/admin/stats", { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed");
@@ -52,47 +81,17 @@ export default function AdminOverviewPage() {
       .catch(() => setError("Could not load overview metrics."));
   }, []);
 
-  const cards = [
-    {
-      label: "Pending Orders",
-      value: data ? String(data.stats.pendingOrders) : "—",
-      hint: data ? `${data.stats.totalOrders} total` : "",
-      href: "/admin/orders?status=pending",
-      icon: ShoppingBag,
-      tone: "text-brand-cta bg-brand-soft",
-    },
-    {
-      label: "Revenue",
-      value: data ? `৳${data.stats.totalRevenue.toLocaleString("en-IN")}` : "—",
-      hint: data
-        ? `Paid: ৳${(data.stats.collectedRevenue ?? 0).toLocaleString("en-IN")}`
-        : "Excl. cancelled/refunded",
-      href: "/admin/revenue",
-      icon: TrendingUp,
-      tone: "text-ok bg-ok/10",
-    },
-    {
-      label: "Active Products",
-      value: data ? String(data.stats.activeProducts) : "—",
-      hint: data ? `${data.stats.totalProducts} total in D1` : "",
-      href: "/admin/products?status=active",
-      icon: Package,
-      tone: "text-brand-cta bg-brand-soft",
-    },
-    {
-      label: "Low Stock (≤5)",
-      value: data ? String(data.stats.lowStockCount) : "—",
-      hint: data ? `${data.stats.outOfStockCount} out of stock` : "",
-      href: "/admin/products?status=low",
-      icon: AlertTriangle,
-      tone: "text-err bg-err/10",
-    },
-  ];
+  const totalRev = data?.stats.totalRevenue ?? 0;
+  const paidRev = data?.stats.collectedRevenue ?? 0;
+  const paidPct = totalRev > 0 ? Math.min(100, Math.round((paidRev / totalRev) * 100)) : 0;
+  const hiddenProducts = data ? Math.max(0, data.stats.totalProducts - data.stats.activeProducts) : 0;
+  const recentOrders = data?.recentOrders.slice(0, 6) ?? [];
+  const lowStock = data?.lowStock.slice(0, 6) ?? [];
 
   return (
     <AdminShell
       title="Overview"
-      subtitle="Tap any card to open its view or report"
+      subtitle={todayLabel || undefined}
       action={
         <Link
           href="/admin/products?new=1"
@@ -108,110 +107,229 @@ export default function AdminOverviewPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {cards.map((c) => {
-          const Icon = c.icon;
-          return (
-            <Link
-              key={c.label}
-              href={c.href}
-              className="group min-w-0 rounded-2xl sm:rounded-3xl bg-surface border border-line hover:border-brand-cta/50 p-4 sm:p-5 shadow-[var(--shadow-xs)] transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-brand-cta"
-            >
-              <div className="flex items-start justify-between gap-2 mb-2.5 sm:mb-3">
-                <span className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl grid place-items-center shrink-0 ${c.tone}`}>
-                  <Icon className="w-4 h-4" />
-                </span>
-                <ArrowUpRight className="w-4 h-4 text-mute/60 group-hover:text-brand-cta transition-colors shrink-0" />
+      {/* Compact High-Signal KPI Row */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <Link
+          href="/admin/orders?status=pending"
+          className="min-w-0 rounded-2xl bg-surface border border-line hover:border-brand-cta/50 p-4 sm:p-5 shadow-[var(--shadow-xs)] transition-all active:scale-[0.99] flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-mute truncate">Pending</span>
+            <span className="w-8 h-8 rounded-xl bg-brand-soft text-brand-cta grid place-items-center shrink-0">
+              <ShoppingBag className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <p className="font-display font-semibold text-2xl sm:text-[1.75rem] leading-none tabular-nums">
+              {data ? data.stats.pendingOrders : "—"}
+            </p>
+            <p className="mt-2 text-[11px] font-semibold flex items-center gap-1.5 text-mute">
+              <span
+                className={cn(
+                  "w-1.5 h-1.5 rounded-full shrink-0",
+                  data && data.stats.pendingOrders > 0 ? "bg-amber-500" : "bg-ok"
+                )}
+              />
+              <span className="truncate">
+                {data
+                  ? data.stats.pendingOrders > 0
+                    ? `${data.stats.totalOrders} total`
+                    : "All caught up"
+                  : "—"}
+              </span>
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/revenue"
+          className="min-w-0 rounded-2xl bg-surface border border-line hover:border-ok/50 p-4 sm:p-5 shadow-[var(--shadow-xs)] transition-all active:scale-[0.99] flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-mute truncate">Revenue</span>
+            <span className="w-8 h-8 rounded-xl bg-ok/12 text-ok grid place-items-center shrink-0">
+              <TrendingUp className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <p className="font-display font-semibold text-2xl sm:text-[1.75rem] leading-none tabular-nums truncate">
+              {data ? `৳${totalRev.toLocaleString("en-IN")}` : "—"}
+            </p>
+            <div className="mt-2.5 space-y-1">
+              <div className="h-1.5 w-full rounded-full bg-soft overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-ok transition-all duration-500"
+                  style={{ width: `${paidPct}%` }}
+                />
               </div>
-              <p className="text-[11.5px] sm:text-xs font-semibold text-mute truncate">{c.label}</p>
-              <p className="font-display font-semibold text-xl sm:text-2xl mt-1 tabular-nums truncate">
-                {c.value}
+              <p className="text-[11px] font-medium text-mute tabular-nums truncate">
+                {data ? `৳${paidRev.toLocaleString("en-IN")} paid · ${paidPct}%` : "—"}
               </p>
-              {c.hint && <p className="text-[10.5px] sm:text-[11px] text-mute mt-0.5 truncate">{c.hint}</p>}
-            </Link>
-          );
-        })}
+            </div>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/products?status=active"
+          className="min-w-0 rounded-2xl bg-surface border border-line hover:border-brand-cta/50 p-4 sm:p-5 shadow-[var(--shadow-xs)] transition-all active:scale-[0.99] flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-mute truncate">Products</span>
+            <span className="w-8 h-8 rounded-xl bg-brand-soft text-brand-cta grid place-items-center shrink-0">
+              <Package className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <p className="font-display font-semibold text-2xl sm:text-[1.75rem] leading-none tabular-nums">
+              {data ? data.stats.activeProducts : "—"}
+            </p>
+            <p className="mt-2 text-[11px] font-semibold text-mute truncate">
+              {data
+                ? hiddenProducts > 0
+                  ? `${hiddenProducts} hidden`
+                  : "All live"
+                : "—"}
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/products?status=low"
+          className="min-w-0 rounded-2xl bg-surface border border-line hover:border-err/50 p-4 sm:p-5 shadow-[var(--shadow-xs)] transition-all active:scale-[0.99] flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-mute truncate">Low stock</span>
+            <span className="w-8 h-8 rounded-xl bg-err/12 text-err grid place-items-center shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <p className="font-display font-semibold text-2xl sm:text-[1.75rem] leading-none tabular-nums">
+              {data ? data.stats.lowStockCount : "—"}
+            </p>
+            <p className="mt-2 text-[11px] font-semibold flex items-center gap-1.5 text-mute">
+              <span
+                className={cn(
+                  "w-1.5 h-1.5 rounded-full shrink-0",
+                  data && data.stats.outOfStockCount > 0 ? "bg-err" : "bg-ok"
+                )}
+              />
+              <span className="truncate">
+                {data
+                  ? data.stats.outOfStockCount > 0
+                    ? `${data.stats.outOfStockCount} out`
+                    : "In stock"
+                  : "—"}
+              </span>
+            </p>
+          </div>
+        </Link>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4 sm:gap-6">
-        <section className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-5 shadow-[var(--shadow-xs)]">
-          <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+      {/* Equal-Height Bottom Panels */}
+      <div className="grid lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
+        <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5 shadow-[var(--shadow-xs)] flex flex-col h-full">
+          <div className="flex items-center justify-between gap-2 pb-3 mb-1 border-b border-line">
             <h2 className="font-display font-semibold text-base sm:text-lg">Recent orders</h2>
-            <Link href="/admin/orders" className="text-xs font-semibold text-brand-cta hover:underline whitespace-nowrap">
+            <Link
+              href="/admin/orders"
+              className="text-xs font-semibold text-brand-cta hover:underline whitespace-nowrap"
+            >
               View all →
             </Link>
           </div>
-          {!data || data.recentOrders.length === 0 ? (
-            <p className="text-sm text-mute py-8 text-center">No orders yet.</p>
+
+          {!data || recentOrders.length === 0 ? (
+            <div className="flex-1 grid place-items-center py-10 text-sm text-mute">
+              No orders yet.
+            </div>
           ) : (
-            <ul className="divide-y divide-line">
-              {data.recentOrders.map((o) => (
-                <li key={o.id}>
-                  <Link
-                    href={`/admin/orders?open=${o.id}`}
-                    className="py-3 -mx-2 px-2 rounded-2xl flex items-center justify-between gap-3 hover:bg-soft/60 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold truncate">
-                        {o.invoice_no ? `${o.invoice_no} · ` : `TW-${o.order_no} · `}
-                        {o.customer_name}
-                      </p>
-                      <p className="text-xs text-mute tabular-nums truncate">{o.phone}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="text-right">
-                        <Price amount={o.total} className="text-sm font-bold block" />
-                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-soft text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wide text-mute">
-                          {o.status}
-                        </span>
+            <ul className="divide-y divide-line flex-1 flex flex-col">
+              {recentOrders.map((o) => {
+                const badgeClass =
+                  ORDER_BADGE_TONE[o.status] ?? "bg-soft text-mute";
+                return (
+                  <li key={o.id} className="flex-1 flex">
+                    <Link
+                      href={`/admin/orders?open=${o.id}`}
+                      className="w-full py-3 -mx-2 px-2 rounded-xl flex items-center justify-between gap-3 hover:bg-soft/60 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-ink truncate">
+                          {o.customer_name}
+                        </p>
+                        <p className="text-[11px] font-mono text-mute tabular-nums truncate mt-0.5">
+                          {o.invoice_no || `TW-${o.order_no}`}
+                          {o.created_at ? ` · ${formatShortDate(o.created_at)}` : ""}
+                        </p>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-mute/60 shrink-0" />
-                    </div>
-                  </Link>
-                </li>
-              ))}
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <div className="text-right">
+                          <Price amount={o.total} className="text-sm font-bold block leading-tight" />
+                          <span
+                            className={cn(
+                              "inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide",
+                              badgeClass
+                            )}
+                          >
+                            {o.status}
+                          </span>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-mute/50 shrink-0" />
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
 
-        <section className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-5 shadow-[var(--shadow-xs)]">
-          <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+        <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5 shadow-[var(--shadow-xs)] flex flex-col h-full">
+          <div className="flex items-center justify-between gap-2 pb-3 mb-1 border-b border-line">
             <h2 className="font-display font-semibold text-base sm:text-lg">Stock watch</h2>
-            <Link href="/admin/products?status=low" className="text-xs font-semibold text-brand-cta hover:underline whitespace-nowrap">
+            <Link
+              href="/admin/products?status=low"
+              className="text-xs font-semibold text-brand-cta hover:underline whitespace-nowrap"
+            >
               Manage →
             </Link>
           </div>
-          {!data || data.lowStock.length === 0 ? (
-            <p className="text-sm text-mute py-8 text-center">All products are well stocked.</p>
+
+          {!data || lowStock.length === 0 ? (
+            <div className="flex-1 grid place-items-center py-10 text-sm text-mute">
+              All products stocked.
+            </div>
           ) : (
-            <ul className="divide-y divide-line">
-              {data.lowStock.map((p) => (
-                <li key={p.id}>
+            <ul className="divide-y divide-line flex-1 flex flex-col">
+              {lowStock.map((p) => (
+                <li key={p.id} className="flex-1 flex">
                   <Link
                     href={`/admin/products?edit=${p.id}`}
-                    className="py-2.5 -mx-2 px-2 rounded-2xl flex items-center gap-3 hover:bg-soft/60 transition-colors"
+                    className="w-full py-2.5 -mx-2 px-2 rounded-xl flex items-center gap-3 hover:bg-soft/60 transition-colors"
                   >
                     <img
                       src={p.image_url}
                       alt={p.name}
-                      className="w-10 h-10 rounded-xl object-cover bg-soft shrink-0"
+                      className="w-10 h-10 rounded-xl object-cover bg-soft ring-1 ring-black/5 dark:ring-white/10 dark:brightness-95 shrink-0"
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold truncate">{p.name}</p>
-                      <p className="text-xs text-mute truncate">{p.category}</p>
+                      <p className="text-[11px] text-mute truncate">{p.category}</p>
                     </div>
                     <span
-                      className={
+                      className={cn(
+                        "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums",
                         p.stock === 0
-                          ? "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-err/10 text-err text-xs font-bold tabular-nums"
+                          ? "bg-err/12 text-err"
                           : p.stock <= 5
-                            ? "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-err/10 text-err text-xs font-bold tabular-nums"
-                            : "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-soft text-ink text-xs font-bold tabular-nums"
-                      }
+                            ? "bg-amber-500/14 text-amber-700 dark:text-amber-300"
+                            : "bg-soft text-mute"
+                      )}
                     >
-                      {p.stock} left
+                      {p.stock === 0 ? "Out" : `${p.stock} left`}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-mute/60 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-mute/50 shrink-0" />
                   </Link>
                 </li>
               ))}

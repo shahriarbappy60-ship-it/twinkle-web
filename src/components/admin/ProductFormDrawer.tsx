@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Link2, Loader2, Plus, Trash2, X } from "lucide-react";
 import type { CategoryName } from "@/data/products";
+import { isExpired, isExpirySoon } from "@/lib/catalog-utils";
 import { CATEGORY_VALUES, slugifyProduct } from "@/lib/cms-validation";
 import type { AdminProductDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
@@ -93,6 +94,9 @@ export function ProductFormDrawer({
   const [minAge, setMinAge] = useState(0);
   const [maxAge, setMaxAge] = useState(2);
   const [material, setMaterial] = useState("");
+  const [netWeight, setNetWeight] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [isBms, setIsBms] = useState(false);
   const [description, setDescription] = useState("");
   const [image, setImage] = useState("/products/p1.jpg");
   const [showUrlInput, setShowUrlInput] = useState(false);
@@ -130,9 +134,12 @@ export function ProductFormDrawer({
       setMinAge(product.minAge);
       setMaxAge(product.maxAge);
       setMaterial(product.material);
+      setNetWeight(product.netWeight ?? "");
+      setExpiryDate(product.expiryDate ?? "");
+      setIsBms(Boolean(product.isBms));
       setDescription(product.description);
       setImage(product.image);
-      setFeatured(Boolean(product.featured));
+      setFeatured(Boolean(product.featured) && !product.isBms);
       setActive(product.active);
     } else {
       setName("");
@@ -147,6 +154,9 @@ export function ProductFormDrawer({
       setMinAge(0);
       setMaxAge(2);
       setMaterial("100% combed cotton");
+      setNetWeight("");
+      setExpiryDate("");
+      setIsBms(false);
       setDescription("");
       setImage("/products/p1.jpg");
       setFeatured(false);
@@ -230,17 +240,20 @@ export function ProductFormDrawer({
         slug: (slug || slugifyProduct(name)).trim(),
         category,
         price: Number(price),
-        compareAtPrice: compareAtPrice.trim() ? Number(compareAtPrice) : null,
+        compareAtPrice: isBms ? null : (compareAtPrice.trim() ? Number(compareAtPrice) : null),
         costPrice: Number(costPrice || 0),
         stock: cleanedVariants.length > 0 ? computedTotalStock : Number(stock || 0),
         minAge,
         maxAge,
         material: material.trim(),
+        netWeight: netWeight.trim(),
+        expiryDate: expiryDate.trim() || null,
+        isBms,
         sizes: cleanedVariants.map((v) => v.size),
         variants: cleanedVariants,
         description: description.trim(),
         image: image.trim(),
-        featured,
+        featured: isBms ? false : featured,
         active,
       };
 
@@ -283,14 +296,9 @@ export function ProductFormDrawer({
         aria-label={isEdit ? "Edit product" : "Add product"}
       >
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-line flex items-center justify-between gap-3 bg-surface shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-display font-semibold text-lg sm:text-xl truncate">
-              {isEdit ? "Edit product" : "Add new product"}
-            </h2>
-            <p className="text-xs text-mute">
-              Saves straight to Cloudflare D1
-            </p>
-          </div>
+          <h2 className="font-display font-semibold text-lg sm:text-xl truncate">
+            {isEdit ? "Edit product" : "New product"}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -378,13 +386,11 @@ export function ProductFormDrawer({
                     URL
                   </button>
                 </div>
-                <p className="text-[11px] text-mute leading-tight">
-                  {uploadNote ? (
-                    <span className="text-ok font-semibold">{uploadNote}</span>
-                  ) : (
-                    "Auto-optimized to fast WebP · JPG / PNG / WebP"
-                  )}
-                </p>
+                {uploadNote && (
+                  <p className="text-[11px] text-ok font-semibold leading-tight">
+                    {uploadNote}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -481,15 +487,16 @@ export function ProductFormDrawer({
                 id="pf-compare"
                 type="number"
                 min={1}
-                value={compareAtPrice}
+                disabled={isBms}
+                value={isBms ? "" : compareAtPrice}
                 onChange={(e) => setCompareAtPrice(e.target.value)}
-                placeholder="Optional"
-                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta tabular-nums"
+                placeholder={isBms ? "No promo" : "Optional"}
+                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
             <div className="col-span-2 sm:col-span-1">
               <label htmlFor="pf-cost" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
-                Unit cost (৳)
+                Cost (৳)
               </label>
               <input
                 id="pf-cost"
@@ -523,7 +530,7 @@ export function ProductFormDrawer({
             {!hasSizedVariants ? (
               <div>
                 <label htmlFor="pf-stock" className="block text-[11px] font-semibold text-mute mb-1">
-                  Single-item stock qty (no sizes)
+                  Stock qty
                 </label>
                 <input
                   id="pf-stock"
@@ -587,7 +594,7 @@ export function ProductFormDrawer({
                           prev.map((r, i) => (i === idx ? { ...r, sku: e.target.value } : r))
                         )
                       }
-                      placeholder="SKU (optional)"
+                      placeholder="SKU"
                       aria-label={`Variant ${idx + 1} SKU`}
                       className="w-full sm:order-2 h-10 sm:h-9 px-3 sm:px-2.5 rounded-xl bg-surface sm:bg-soft border border-line text-sm sm:text-xs font-mono outline-none focus:border-brand-cta"
                     />
@@ -651,6 +658,72 @@ export function ProductFormDrawer({
             />
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="pf-weight" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                Net weight
+              </label>
+              <input
+                id="pf-weight"
+                value={netWeight}
+                onChange={(e) => setNetWeight(e.target.value)}
+                placeholder="e.g. 400g"
+                maxLength={40}
+                className="w-full h-11 px-3 sm:px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
+              />
+            </div>
+            <div>
+              <label htmlFor="pf-expiry" className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                <span>Expiry date</span>
+                {expiryDate && isExpired(expiryDate) ? (
+                  <span className="text-err normal-case font-semibold">Expired</span>
+                ) : expiryDate && isExpirySoon(expiryDate, 6) ? (
+                  <span className="text-amber-600 dark:text-amber-400 normal-case font-semibold">
+                    &lt;6m left
+                  </span>
+                ) : null}
+              </label>
+              <input
+                id="pf-expiry"
+                type="date"
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+                className="w-full h-11 px-3 sm:px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
+              />
+            </div>
+          </div>
+
+          <label
+            className={cn(
+              "flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border cursor-pointer text-xs sm:text-sm",
+              isBms
+                ? "border-amber-500/60 bg-amber-500/10 text-ink"
+                : "border-line bg-soft text-mute"
+            )}
+          >
+            <span className="min-w-0">
+              <span className="block font-semibold text-ink">
+                Regulated BMS item
+              </span>
+              <span className="block text-[11px] text-mute leading-snug">
+                No discounts, Gift Box, or Featured spots (infant milk / feeding bottles).
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={isBms}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setIsBms(next);
+                if (next) {
+                  setCompareAtPrice("");
+                  setFeatured(false);
+                }
+              }}
+              className="accent-amber-600 w-4 h-4 shrink-0"
+            />
+          </label>
+
           <div>
             <label htmlFor="pf-desc" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
               Short description
@@ -660,7 +733,7 @@ export function ProductFormDrawer({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Soft everyday essentials crafted for calm mornings."
+              placeholder="Description"
               className="w-full p-3.5 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
           </div>
@@ -668,16 +741,21 @@ export function ProductFormDrawer({
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-1">
             <label
               className={cn(
-                "flex items-center justify-between gap-2 px-3 sm:px-4 h-11 rounded-2xl border cursor-pointer text-xs sm:text-sm font-semibold",
-                featured ? "border-brand-cta bg-brand-soft/60 text-brand-cta" : "border-line bg-soft text-mute"
+                "flex items-center justify-between gap-2 px-3 sm:px-4 h-11 rounded-2xl border text-xs sm:text-sm font-semibold",
+                isBms
+                  ? "border-line bg-soft/60 text-mute/60 cursor-not-allowed"
+                  : featured
+                    ? "border-brand-cta bg-brand-soft/60 text-brand-cta cursor-pointer"
+                    : "border-line bg-soft text-mute cursor-pointer"
               )}
             >
               <span className="truncate">Featured</span>
               <input
                 type="checkbox"
-                checked={featured}
+                disabled={isBms}
+                checked={isBms ? false : featured}
                 onChange={(e) => setFeatured(e.target.checked)}
-                className="accent-brand-cta w-4 h-4 shrink-0"
+                className="accent-brand-cta w-4 h-4 shrink-0 disabled:opacity-50"
               />
             </label>
             <label
@@ -686,7 +764,7 @@ export function ProductFormDrawer({
                 active ? "border-ok bg-ok/10 text-ok" : "border-line bg-soft text-mute"
               )}
             >
-              <span className="truncate">Active (Live)</span>
+              <span className="truncate">Live</span>
               <input
                 type="checkbox"
                 checked={active}

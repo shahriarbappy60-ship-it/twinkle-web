@@ -29,6 +29,7 @@ interface PublicOrderTrackRow {
   id: number;
   order_no: string;
   invoice_no: string | null;
+  access_token: string | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
   return_status: ReturnStatus;
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
 
       order = await db
         .prepare(
-          `SELECT id, order_no, invoice_no, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
+          `SELECT id, order_no, invoice_no, access_token, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
            FROM orders WHERE access_token = ? LIMIT 1`
         )
         .bind(parsedToken.data)
@@ -103,7 +104,7 @@ export async function GET(req: Request) {
 
       order = await db
         .prepare(
-          `SELECT id, order_no, invoice_no, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
+          `SELECT id, order_no, invoice_no, access_token, status, payment_status, return_status, customer_name, phone, address, area, payment_method, subtotal, delivery_fee, total, gift_ribbon, gift_note, created_at
            FROM orders WHERE order_no = ? AND phone = ? LIMIT 1`
         )
         .bind(parsed.data.orderNo, parsed.data.phone)
@@ -138,6 +139,9 @@ export async function GET(req: Request) {
     const dto: PublicOrderDTO = {
       no: order.order_no,
       invoiceNo: order.invoice_no ?? undefined,
+      ...(rawToken === "" && order.access_token
+        ? { invoicePath: `/order/${encodeURIComponent(order.access_token)}/invoice` }
+        : {}),
       status: order.status,
       paymentStatus: order.payment_status,
       returnStatus: order.return_status,

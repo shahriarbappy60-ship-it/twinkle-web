@@ -36,7 +36,7 @@ export async function getDB(): Promise<D1Database> {
 }
 
 export const PUBLIC_PRODUCT_COLUMNS =
-  "id, slug, name, category, price, compare_at_price, stock, min_age, max_age, material, sizes_json, description, image_url, gallery_json, featured";
+  "id, slug, name, category, price, compare_at_price, stock, min_age, max_age, material, sizes_json, description, image_url, gallery_json, net_weight, expiry_date, is_bms, featured";
 
 export interface PublicProductRow {
   id: number;
@@ -53,6 +53,9 @@ export interface PublicProductRow {
   description: string;
   image_url: string;
   gallery_json: string;
+  net_weight: string;
+  expiry_date: string | null;
+  is_bms: number;
   featured: number;
 }
 
@@ -92,6 +95,9 @@ export interface PublicProductDTO extends Product {
   stock: number;
   compareAtPrice: number | null;
   gallery: string[];
+  netWeight: string;
+  expiryDate: string | null;
+  isBms: boolean;
   variants: PublicVariantDTO[];
 }
 
@@ -119,6 +125,7 @@ export interface PublicOrderDTO {
   no: string;
   invoiceNo?: string;
   accessToken?: string;
+  invoicePath?: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   returnStatus: ReturnStatus;
@@ -255,7 +262,7 @@ export function mapPublicProductRow(
     name: row.name,
     category: row.category,
     price: row.price,
-    compareAtPrice: row.compare_at_price ?? null,
+    compareAtPrice: row.is_bms === 1 ? null : (row.compare_at_price ?? null),
     stock,
     minAge: row.min_age,
     maxAge: row.max_age,
@@ -265,7 +272,10 @@ export function mapPublicProductRow(
     description: row.description,
     image: row.image_url,
     gallery: safeJsonStringArray(row.gallery_json),
-    featured: row.featured === 1,
+    netWeight: row.net_weight ?? "",
+    expiryDate: row.expiry_date ?? null,
+    isBms: row.is_bms === 1,
+    featured: row.is_bms === 1 ? false : row.featured === 1,
   };
 }
 
@@ -286,7 +296,7 @@ export function mapAdminProductRow(
     name: row.name,
     category: row.category,
     price: row.price,
-    compareAtPrice: row.compare_at_price ?? null,
+    compareAtPrice: row.is_bms === 1 ? null : (row.compare_at_price ?? null),
     costPrice: row.cost_price ?? 0,
     stock,
     minAge: row.min_age,
@@ -297,7 +307,10 @@ export function mapAdminProductRow(
     description: row.description,
     image: row.image_url,
     gallery: safeJsonStringArray(row.gallery_json),
-    featured: row.featured === 1,
+    netWeight: row.net_weight ?? "",
+    expiryDate: row.expiry_date ?? null,
+    isBms: row.is_bms === 1,
+    featured: row.is_bms === 1 ? false : row.featured === 1,
     active: row.active === 1,
     sortOrder: row.sort_order,
     createdAt: row.created_at,

@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { SlidersHorizontal, X } from "lucide-react";
+import { Heart, SlidersHorizontal, X } from "lucide-react";
 import { CATEGORIES, type CategoryName } from "@/data/products";
+import {
+  CARE_SUBFILTERS,
+  matchesCategorySubfilter,
+  NUTRITION_SUBFILTERS,
+} from "@/lib/catalog-utils";
 import { useCatalogStore } from "@/store/useCatalogStore";
+import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { AGES } from "@/lib/format";
 import { ProductGrid } from "./ProductGrid";
 import { cn } from "@/lib/cn";
@@ -14,16 +21,23 @@ export function ShopClient() {
   const router = useRouter();
   const params = useSearchParams();
   const [filterOpen, setFilterOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const wishCount = useTwinkleStore((s) => s.wish.length);
   const products = useCatalogStore((s) => s.products);
   const loaded = useCatalogStore((s) => s.loaded);
   const error = useCatalogStore((s) => s.error);
   const refresh = useCatalogStore((s) => s.refresh);
 
   const cat = (params.get("c") || "") as CategoryName | "";
+  const sub = params.get("sub") || "all";
   const age = params.get("a") ?? "";
   const sort = params.get("s") || "";
   const q = params.get("q") || "";
   const [searchDraft, setSearchDraft] = useState(q);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     setSearchDraft(q);
@@ -45,6 +59,7 @@ export function ShopClient() {
     const clean = effectiveQ.trim().toLowerCase();
     let list = products.filter((p) => {
       if (cat && p.category !== cat) return false;
+      if (cat && sub && sub !== "all" && !matchesCategorySubfilter(p, cat, sub)) return false;
       if (age !== "") {
         const a = Number(age);
         if (!(p.minAge <= a && p.maxAge >= a)) return false;
@@ -58,7 +73,7 @@ export function ShopClient() {
     if (sort === "low") list = [...list].sort((a, b) => a.price - b.price);
     if (sort === "high") list = [...list].sort((a, b) => b.price - a.price);
     return list;
-  }, [products, cat, age, sort, effectiveQ]);
+  }, [products, cat, sub, age, sort, effectiveQ]);
 
   const activeFilterCount = (age !== "" ? 1 : 0) + (sort ? 1 : 0) + (q ? 1 : 0);
 
@@ -72,26 +87,42 @@ export function ShopClient() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setFilterOpen(true)}
-          className="h-11 px-4 rounded-full bg-surface border border-line-strong text-sm font-semibold inline-flex items-center gap-2 hover:border-brand-cta transition-colors cursor-pointer"
-        >
-          <SlidersHorizontal className="w-4 h-4" />
-          Filter
-          {activeFilterCount > 0 && (
-            <span className="w-5 h-5 rounded-full bg-brand-cta text-brand-cta-ink text-[11px] font-bold grid place-items-center">
-              {activeFilterCount}
-            </span>
-          )}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/saved"
+            aria-label={`Saved items${mounted && wishCount > 0 ? ` (${wishCount})` : ""}`}
+            className="h-11 px-3 rounded-full bg-surface border border-line-strong text-sm font-semibold inline-flex items-center gap-1.5 hover:border-brand-cta transition-colors"
+          >
+            <Heart className="w-4 h-4 text-blush-ink" />
+            <span className="hidden sm:inline">Saved</span>
+            {mounted && wishCount > 0 && (
+              <span className="min-w-5 h-5 px-1 rounded-full bg-blush-soft text-blush-ink text-[11px] font-bold grid place-items-center tabular-nums">
+                {wishCount}
+              </span>
+            )}
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setFilterOpen(true)}
+            className="h-11 px-4 rounded-full bg-surface border border-line-strong text-sm font-semibold inline-flex items-center gap-2 hover:border-brand-cta transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            Filter
+            {activeFilterCount > 0 && (
+              <span className="w-5 h-5 rounded-full bg-brand-cta text-brand-cta-ink text-[11px] font-bold grid place-items-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Single ultra-clean aisle strip */}
       <div className="flex gap-2 overflow-x-auto no-scrollbar edge-fade pb-6 -mx-4 px-4 md:mx-0 md:px-0">
         <button
           type="button"
-          onClick={() => updateParams({ c: "" })}
+          onClick={() => updateParams({ c: "", sub: "" })}
           aria-pressed={!cat}
           className={cn(
             "h-10 px-4 rounded-full text-sm font-semibold shrink-0 transition-colors cursor-pointer border",
@@ -108,7 +139,7 @@ export function ShopClient() {
             <button
               key={c.name}
               type="button"
-              onClick={() => updateParams({ c: active ? "" : c.name })}
+              onClick={() => updateParams({ c: active ? "" : c.name, sub: "" })}
               aria-pressed={active}
               className={cn(
                 "h-10 px-4 rounded-full text-sm font-semibold shrink-0 transition-colors cursor-pointer border",
@@ -122,6 +153,31 @@ export function ShopClient() {
           );
         })}
       </div>
+
+      {/* Compact sub-filters inside Care & Nutrition */}
+      {(cat === "Care" || cat === "Nutrition") && (
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-5 -mt-2">
+          {(cat === "Care" ? CARE_SUBFILTERS : NUTRITION_SUBFILTERS).map((item) => {
+            const active = sub === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => updateParams({ sub: item.id === "all" ? "" : item.id })}
+                aria-pressed={active}
+                className={cn(
+                  "h-8 px-3.5 rounded-full text-xs font-semibold shrink-0 transition-colors cursor-pointer border",
+                  active
+                    ? "bg-brand-soft text-brand-cta border-brand-cta/40"
+                    : "bg-soft border-line text-mute hover:text-ink"
+                )}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Active filter pills */}
       {(age !== "" || q || sort) && (

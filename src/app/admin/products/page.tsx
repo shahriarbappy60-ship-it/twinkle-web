@@ -5,6 +5,7 @@ import { Edit2, Minus, Plus, Search, Star, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ProductFormDrawer } from "@/components/admin/ProductFormDrawer";
 import { Price } from "@/components/ui/price";
+import { isExpired, isExpirySoon } from "@/lib/catalog-utils";
 import { CATEGORY_VALUES } from "@/lib/cms-validation";
 import type { AdminProductDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
@@ -119,7 +120,6 @@ export default function AdminProductsPage() {
   return (
     <AdminShell
       title="Products"
-      subtitle="Add, edit, toggle visibility, and manage per-size stock"
       action={
         <button
           type="button"
@@ -147,7 +147,7 @@ export default function AdminProductsPage() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search products, slug, material..."
+              placeholder="Search..."
               className="w-full h-11 sm:h-10 pl-10 pr-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
           </div>
@@ -170,9 +170,9 @@ export default function AdminProductsPage() {
           {(
             [
               ["all", "All"],
-              ["active", "Active"],
-              ["draft", "Hidden / Draft"],
-              ["low", "Low stock (≤5)"],
+              ["active", "Live"],
+              ["draft", "Hidden"],
+              ["low", "Low stock"],
             ] as const
           ).map(([val, label]) => (
             <button
@@ -247,6 +247,20 @@ export default function AdminProductsPage() {
                           <span className="px-2 py-0.5 rounded-full bg-soft text-[11px] font-semibold text-ink-soft">
                             {p.category}
                           </span>
+                          {p.isBms && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10.5px] font-bold">
+                              BMS
+                            </span>
+                          )}
+                          {p.expiryDate && isExpired(p.expiryDate) ? (
+                            <span className="px-2 py-0.5 rounded-full bg-err/10 text-err text-[10.5px] font-bold">
+                              Expired
+                            </span>
+                          ) : p.expiryDate && isExpirySoon(p.expiryDate, 6) ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10.5px] font-bold">
+                              &lt;6m exp
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -312,6 +326,8 @@ export default function AdminProductsPage() {
                       <div className="inline-flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
+                          disabled={p.isBms}
+                          title={p.isBms ? "BMS items cannot be featured" : "Toggle featured"}
                           onClick={() =>
                             quickPatch(
                               p.id,
@@ -321,8 +337,12 @@ export default function AdminProductsPage() {
                           }
                           aria-label="Toggle featured"
                           className={cn(
-                            "w-9 h-9 rounded-full inline-grid place-items-center cursor-pointer transition-colors",
-                            p.featured ? "bg-brand-soft text-brand-cta" : "bg-soft text-mute/60"
+                            "w-9 h-9 rounded-full inline-grid place-items-center transition-colors",
+                            p.isBms
+                              ? "bg-soft/60 text-mute/30 cursor-not-allowed"
+                              : p.featured
+                                ? "bg-brand-soft text-brand-cta cursor-pointer"
+                                : "bg-soft text-mute/60 cursor-pointer"
                           )}
                         >
                           <Star className={cn("w-4 h-4", p.featured && "fill-current")} />
@@ -380,8 +400,27 @@ export default function AdminProductsPage() {
                               className="w-11 h-11 rounded-xl object-cover bg-soft shrink-0"
                             />
                             <div className="min-w-0">
-                              <p className="font-semibold truncate">{p.name}</p>
-                              <p className="text-[11px] text-mute font-mono truncate">/{p.slug}</p>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <p className="font-semibold truncate">{p.name}</p>
+                                {p.isBms && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                                    BMS
+                                  </span>
+                                )}
+                                {p.expiryDate && isExpired(p.expiryDate) ? (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-err/10 text-err text-[10px] font-bold shrink-0">
+                                    Expired
+                                  </span>
+                                ) : p.expiryDate && isExpirySoon(p.expiryDate, 6) ? (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                                    &lt;6m exp
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="text-[11px] text-mute font-mono truncate">
+                                /{p.slug}
+                                {p.netWeight ? ` · ${p.netWeight}` : ""}
+                              </p>
                             </div>
                           </div>
                         </td>
@@ -459,6 +498,8 @@ export default function AdminProductsPage() {
                         <td className="px-3 py-3 text-center">
                           <button
                             type="button"
+                            disabled={p.isBms}
+                            title={p.isBms ? "BMS items cannot be featured" : "Toggle featured"}
                             onClick={() =>
                               quickPatch(
                                 p.id,
@@ -468,8 +509,12 @@ export default function AdminProductsPage() {
                             }
                             aria-label="Toggle featured"
                             className={cn(
-                              "w-8 h-8 rounded-full inline-grid place-items-center cursor-pointer transition-colors",
-                              p.featured ? "bg-brand-soft text-brand-cta" : "bg-soft text-mute/60"
+                              "w-8 h-8 rounded-full inline-grid place-items-center transition-colors",
+                              p.isBms
+                                ? "bg-soft/60 text-mute/30 cursor-not-allowed"
+                                : p.featured
+                                  ? "bg-brand-soft text-brand-cta cursor-pointer"
+                                  : "bg-soft text-mute/60 cursor-pointer"
                             )}
                           >
                             <Star className={cn("w-4 h-4", p.featured && "fill-current")} />

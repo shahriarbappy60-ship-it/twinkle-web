@@ -71,11 +71,19 @@ export async function PATCH(
       binds.push(val);
     };
 
+    const effectiveIsBms = data.isBms !== undefined ? data.isBms : existing.is_bms === 1;
+
     if (data.name !== undefined) push("name", data.name);
     if (data.slug !== undefined) push("slug", data.slug);
     if (data.category !== undefined) push("category", data.category);
     if (data.price !== undefined) push("price", data.price);
-    if (data.compareAtPrice !== undefined) push("compare_at_price", data.compareAtPrice);
+    if (effectiveIsBms) {
+      if (existing.compare_at_price !== null || data.compareAtPrice !== undefined || data.isBms === true) {
+        push("compare_at_price", null);
+      }
+    } else if (data.compareAtPrice !== undefined) {
+      push("compare_at_price", data.compareAtPrice);
+    }
     if (data.costPrice !== undefined) push("cost_price", data.costPrice);
     if (data.minAge !== undefined) push("min_age", data.minAge);
     if (data.maxAge !== undefined) push("max_age", data.maxAge);
@@ -83,7 +91,16 @@ export async function PATCH(
     if (data.description !== undefined) push("description", data.description);
     if (data.image !== undefined) push("image_url", data.image);
     if (data.gallery !== undefined) push("gallery_json", JSON.stringify(data.gallery));
-    if (data.featured !== undefined) push("featured", data.featured ? 1 : 0);
+    if (data.netWeight !== undefined) push("net_weight", data.netWeight);
+    if (data.expiryDate !== undefined) push("expiry_date", data.expiryDate);
+    if (data.isBms !== undefined) push("is_bms", data.isBms ? 1 : 0);
+    if (effectiveIsBms) {
+      if (existing.featured !== 0 || data.featured !== undefined || data.isBms === true) {
+        push("featured", 0);
+      }
+    } else if (data.featured !== undefined) {
+      push("featured", data.featured ? 1 : 0);
+    }
     if (data.active !== undefined) push("active", data.active ? 1 : 0);
     if (data.sortOrder !== undefined) push("sort_order", data.sortOrder);
 

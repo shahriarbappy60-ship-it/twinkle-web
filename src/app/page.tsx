@@ -8,6 +8,7 @@ import { ProductGrid } from "@/components/shop/ProductGrid";
 import { DaisyMark, FootprintMark } from "@/components/ui/brand-marks";
 import { Price } from "@/components/ui/price";
 import { JsonLd } from "@/components/ui/JsonLd";
+import { isGiftBoxEligible } from "@/lib/catalog-utils";
 import { loadLivePublicCatalog } from "@/lib/db";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
 import { AGE_SUBS, AGES } from "@/lib/format";
@@ -19,14 +20,15 @@ export default async function HomePage() {
   const liveProducts = catalog.products;
   const settings = catalog.settings;
 
-  const favorites = liveProducts.filter((p) => p.featured).slice(0, 4);
+  const promotableProducts = liveProducts.filter((p) => !p.isBms);
+  const favorites = promotableProducts.filter((p) => p.featured).slice(0, 4);
   const floatItem =
-    favorites[0] ?? liveProducts.find((p) => p.id === 1) ?? liveProducts[0];
+    favorites[0] ?? promotableProducts.find((p) => p.id === 1) ?? promotableProducts[0];
 
   const giftStackCandidates: typeof liveProducts = [];
-  for (const p of [...favorites, ...liveProducts]) {
+  for (const p of [...favorites, ...promotableProducts]) {
     if (giftStackCandidates.length >= 3) break;
-    if (p.price < 3000 && !giftStackCandidates.some((x) => x.id === p.id)) {
+    if (isGiftBoxEligible(p) && !giftStackCandidates.some((x) => x.id === p.id)) {
       giftStackCandidates.push(p);
     }
   }
