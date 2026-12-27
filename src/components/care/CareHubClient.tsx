@@ -2,12 +2,20 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, ChevronRight, Stethoscope } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Stethoscope,
+} from "lucide-react";
 import {
   CARE_AGE_FILTERS,
   CARE_TOPICS,
   QUICK_CHECKS,
   type AgeFilterId,
+  type CareSlug,
   type CareTopic,
 } from "@/data/care";
 import type { CatalogProduct } from "@/lib/catalog-utils";
@@ -17,6 +25,15 @@ import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { CARE_TOPIC_TINT, CareIcon } from "./CareIcon";
 import { DaisyMark, FootprintMark } from "@/components/ui/brand-marks";
 import { cn } from "@/lib/cn";
+
+const SPOTLIGHT_BY_AGE: Record<AgeFilterId, CareSlug> = {
+  all: "sleep",
+  "0": "sleep",
+  "1": "play",
+  "2": "feeding",
+  "3": "dressing",
+  "5": "outings",
+};
 
 function stageToFilter(stage: number | "invalid" | null): AgeFilterId {
   if (typeof stage !== "number") return "all";
@@ -77,128 +94,225 @@ export function CareHubClient() {
   }, [mounted, dob]);
 
   const activeLabel = CARE_AGE_FILTERS.find((f) => f.id === age)?.label ?? "All ages";
+  const spotlightSlug = SPOTLIGHT_BY_AGE[age];
+  const spotlightTopic = CARE_TOPICS.find((t) => t.slug === spotlightSlug) ?? CARE_TOPICS[0];
+  const gridTopics = CARE_TOPICS.filter((t) => t.slug !== spotlightTopic.slug);
 
   const renderProgress = (topic: CareTopic) => {
     if (!mounted) return null;
     const done = careTicks[topic.slug]?.length ?? 0;
     if (done === 0) return null;
     const total = topic.steps.length;
-    return { done, total, complete: done >= total };
+    const complete = done >= total;
+    return { done, total, complete, pct: Math.min(100, Math.round((done / total) * 100)) };
   };
 
   return (
-    <div className="max-w-[1120px] mx-auto px-4 md:px-6 pt-5 sm:pt-8 pb-14 sm:pb-16">
-      {/* Clean Header */}
-      <div className="max-w-[560px]">
-        <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-brand-cta">
-          <DaisyMark className="w-3.5 h-3.5" />
-          Twinkle Care
-        </p>
-        <h1 className="mt-1.5 font-display font-semibold text-[1.75rem] sm:text-4xl leading-[1.08] tracking-[-0.02em] text-ink">
-          Calm guides, step by step.
-        </h1>
-        <p className="mt-1.5 text-sm sm:text-[15.5px] text-mute leading-relaxed">
-          Simple everyday routines for newborn to five years—paired with only what helps.
-        </p>
-      </div>
+    <div className="max-w-[1160px] mx-auto px-4 md:px-6 pt-4 sm:pt-7 pb-16">
+      {/* Calm Minimal Hero Banner */}
+      <section className="relative overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] border border-line shadow-[var(--shadow-sm)] p-5 sm:p-8 md:p-9 bg-[radial-gradient(circle_at_90%_15%,rgba(232,237,248,0.95)_0%,transparent_50%),linear-gradient(148deg,#e4eaf7_0%,#f3f6fc_55%,#ffffff_100%)] dark:bg-[radial-gradient(circle_at_88%_18%,rgba(143,164,220,0.16)_0%,transparent_48%),linear-gradient(148deg,#192340_0%,#131a30_55%,#181d33_100%)]">
+        <DaisyMark className="w-6 h-6 text-brand/45 absolute top-6 right-7 pointer-events-none hidden sm:block" />
 
-      {/* Age Filter Pills */}
-      <div className="mt-4 sm:mt-6 flex flex-col sm:flex-row sm:items-center gap-2.5">
-        <div className="flex gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar edge-fade -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
-          {CARE_AGE_FILTERS.map((f) => {
-            const active = age === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => {
-                  setAge(f.id);
-                  setSyncedFromDob(false);
-                }}
-                aria-pressed={active}
-                className={cn(
-                  "h-9 px-3.5 rounded-full text-[13px] font-semibold shrink-0 border transition-colors cursor-pointer whitespace-nowrap",
-                  active
-                    ? "bg-brand-cta text-brand-cta-ink border-transparent"
-                    : "bg-surface border-line text-ink-soft hover:border-line-strong"
-                )}
-              >
-                {f.label}
-              </button>
-            );
-          })}
+        <div className="relative z-10 max-w-[560px]">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 dark:bg-white/10 border border-line text-[11px] font-bold uppercase tracking-[0.08em] text-brand-cta">
+            <BookOpen className="w-3.5 h-3.5" />
+            Parent Guides &middot; Step by Step
+          </div>
+
+          <h1 className="mt-3 font-display font-semibold text-[1.75rem] sm:text-[2.35rem] md:text-[2.65rem] leading-[1.08] tracking-[-0.02em] text-ink">
+            Baby Care Guides
+          </h1>
+          <p className="mt-1.5 sm:mt-2 text-sm sm:text-[15.5px] text-ink-soft leading-relaxed">
+            Calm everyday routines for newborn to five years—paired with only what helps.
+          </p>
         </div>
 
-        {syncedFromDob && (
-          <Link
-            href="/grow"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-cta hover:underline shrink-0 self-start sm:self-auto"
-          >
-            <FootprintMark className="w-3.5 h-3.5" />
-            Synced from Grow ({activeLabel})
-          </Link>
-        )}
-      </div>
+        {/* Age Filter Strip inside Hero */}
+        <div className="relative z-10 mt-4 sm:mt-5 pt-3.5 sm:pt-4 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar edge-fade -mx-1 px-1">
+            {CARE_AGE_FILTERS.map((f) => {
+              const active = age === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setAge(f.id);
+                    setSyncedFromDob(false);
+                  }}
+                  aria-pressed={active}
+                  className={cn(
+                    "h-8 sm:h-9 px-3 sm:px-3.5 rounded-full text-xs sm:text-[13px] font-semibold shrink-0 border transition-colors cursor-pointer whitespace-nowrap",
+                    active
+                      ? "bg-brand-cta text-brand-cta-ink border-transparent shadow-[var(--shadow-xs)]"
+                      : "bg-surface/85 border-line text-ink-soft hover:border-line-strong hover:bg-surface"
+                  )}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Unified Clean List on Mobile -> Balanced Grid on Tablet/Desktop */}
-      <div className="mt-5 sm:mt-7 rounded-3xl bg-surface border border-line divide-y divide-line overflow-hidden shadow-[var(--shadow-xs)] sm:rounded-none sm:bg-transparent sm:border-0 sm:divide-y-0 sm:shadow-none sm:overflow-visible sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:gap-4 md:gap-5">
-        {CARE_TOPICS.map((topic, idx) => {
+          {syncedFromDob && (
+            <Link
+              href="/grow"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-cta hover:underline shrink-0 whitespace-nowrap"
+            >
+              <FootprintMark className="w-3.5 h-3.5" />
+              From Grow ({activeLabel})
+            </Link>
+          )}
+        </div>
+      </section>
+
+      {/* Featured Spotlight Guide (Eliminates orphan 7th card on desktop!) */}
+      {(() => {
+        const href =
+          age === "all"
+            ? `/care/${spotlightTopic.slug}`
+            : `/care/${spotlightTopic.slug}?a=${age}`;
+        const prodCount = loaded
+          ? productCountForAge(
+              products,
+              spotlightTopic.productIds,
+              age,
+              spotlightTopic.productSlugs
+            )
+          : null;
+        const prog = renderProgress(spotlightTopic);
+        const ageSnippet = age !== "all" ? spotlightTopic.ageNotes[age] : undefined;
+
+        return (
+          <Link
+            href={href}
+            className="group mt-5 sm:mt-6 block rounded-2xl sm:rounded-3xl bg-surface border border-line hover:border-brand-cta/50 p-4 sm:p-6 md:p-7 shadow-[var(--shadow-xs)] hover:shadow-[var(--shadow-md)] transition-all"
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5">
+              <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+                <span
+                  className={cn(
+                    "w-11 h-11 sm:w-14 sm:h-14 rounded-2xl grid place-items-center shrink-0",
+                    CARE_TOPIC_TINT[spotlightTopic.slug]
+                  )}
+                >
+                  <CareIcon name={spotlightTopic.icon} className="w-5 h-5 sm:w-7 sm:h-7" />
+                </span>
+
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10.5px] font-bold uppercase tracking-wider">
+                      {age === "all" ? "Start here" : `Best for ${activeLabel}`}
+                    </span>
+                    <span className="text-[11.5px] font-semibold text-mute">
+                      {spotlightTopic.steps.length} steps &middot; {spotlightTopic.readTime}
+                    </span>
+                    {prog && (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold",
+                          prog.complete ? "bg-ok/12 text-ok" : "bg-soft text-ink-soft"
+                        )}
+                      >
+                        {prog.complete && <CheckCircle2 className="w-3 h-3" />}
+                        {prog.complete ? "Done" : `${prog.done}/${prog.total}`}
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 className="font-display font-semibold text-[18px] sm:text-2xl text-ink group-hover:text-brand-cta transition-colors">
+                    {spotlightTopic.title}
+                  </h2>
+                  <p className="mt-0.5 sm:mt-1 text-[13px] sm:text-sm text-mute leading-snug sm:leading-relaxed max-w-[60ch] line-clamp-2">
+                    {ageSnippet || spotlightTopic.subtitle}
+                  </p>
+
+                  <div className="hidden sm:flex mt-3 flex-wrap gap-1.5">
+                    {spotlightTopic.quickFacts.map((fact) => (
+                      <span
+                        key={fact}
+                        className="px-2.5 py-1 rounded-full bg-soft text-[11px] font-semibold text-ink-soft"
+                      >
+                        {fact}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between md:flex-col md:items-end gap-2 pt-3 md:pt-0 border-t md:border-t-0 border-line shrink-0">
+                <span className="h-9 sm:h-10 px-4 sm:px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 group-hover:bg-brand-cta-hover transition-colors whitespace-nowrap">
+                  Read guide
+                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-0.5 transition-transform" />
+                </span>
+                {prodCount !== null && (
+                  <span className="text-[11.5px] font-medium text-mute">
+                    {prodCount} matched {prodCount === 1 ? "item" : "items"}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {prog && (
+              <div className="mt-3.5 sm:mt-4 h-1.5 rounded-full bg-soft overflow-hidden">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all",
+                    prog.complete ? "bg-ok" : "bg-brand-cta"
+                  )}
+                  style={{ width: `${prog.pct}%` }}
+                />
+              </div>
+            )}
+          </Link>
+        );
+      })()}
+
+      {/* Balanced 6-Topic Grid (3x2 Desktop, 2x3 Tablet, Compact Cards Mobile) */}
+      <div className="mt-3.5 sm:mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 md:gap-5">
+        {gridTopics.map((topic) => {
           const href = age === "all" ? `/care/${topic.slug}` : `/care/${topic.slug}?a=${age}`;
           const prodCount = loaded
             ? productCountForAge(products, topic.productIds, age, topic.productSlugs)
             : null;
           const ageSnippet = age !== "all" ? topic.ageNotes[age] : undefined;
           const prog = renderProgress(topic);
-          const isLead = idx === 0;
 
           return (
             <Link
               key={topic.slug}
               href={href}
-              className={cn(
-                "group px-4 py-3.5 flex items-center gap-3.5 hover:bg-soft/45 sm:hover:bg-surface transition-all sm:rounded-3xl sm:bg-surface sm:border sm:border-line sm:p-6 sm:shadow-[var(--shadow-xs)] sm:hover:shadow-[var(--shadow-md)] sm:hover:-translate-y-0.5 sm:hover:border-line-strong",
-                isLead
-                  ? "sm:col-span-2 lg:col-span-3 sm:justify-between sm:gap-6"
-                  : "sm:flex-col sm:items-stretch sm:gap-0"
-              )}
+              className="group rounded-2xl sm:rounded-3xl bg-surface border border-line p-3.5 sm:p-5 md:p-6 shadow-[var(--shadow-xs)] hover:shadow-[var(--shadow-md)] sm:hover:-translate-y-0.5 hover:border-line-strong transition-all flex sm:flex-col items-center sm:items-stretch gap-3.5 sm:gap-0"
             >
-              {/* Mobile icon / Desktop header */}
-              <div
-                className={cn(
-                  "flex items-center shrink-0",
-                  isLead ? "sm:gap-4" : "sm:justify-between sm:mb-4"
-                )}
-              >
+              {/* Icon + Meta */}
+              <div className="flex items-center justify-between shrink-0 sm:mb-4">
                 <span
                   className={cn(
-                    "w-10 h-10 sm:w-11 sm:h-11 rounded-2xl grid place-items-center shrink-0",
+                    "w-11 h-11 rounded-2xl grid place-items-center shrink-0",
                     CARE_TOPIC_TINT[topic.slug]
                   )}
                 >
                   <CareIcon name={topic.icon} className="w-5 h-5" />
                 </span>
-
-                {!isLead && (
-                  <div className="hidden sm:flex items-center gap-1.5">
-                    {prog && (
-                      <span
-                        className={cn(
-                          "px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums",
-                          prog.complete ? "bg-ok/12 text-ok" : "bg-brand-soft text-brand-cta"
-                        )}
-                      >
-                        {prog.complete ? "Done" : `${prog.done}/${prog.total}`}
-                      </span>
-                    )}
-                    <span className="text-[11.5px] font-semibold text-mute">
-                      {topic.steps.length} steps &middot; {topic.readTime}
+                <div className="hidden sm:flex items-center gap-1.5">
+                  {prog && (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold",
+                        prog.complete ? "bg-ok/12 text-ok" : "bg-brand-soft text-brand-cta"
+                      )}
+                    >
+                      {prog.complete ? "Done" : `${prog.done}/${prog.total}`}
                     </span>
-                  </div>
-                )}
+                  )}
+                  <span className="text-[11.5px] font-semibold text-mute">
+                    {topic.steps.length} steps &middot; {topic.readTime}
+                  </span>
+                </div>
               </div>
 
-              {/* Copy */}
-              <div className={cn("flex-1 min-w-0", isLead && "sm:pr-4")}>
+              {/* Content */}
+              <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <h2 className="font-display font-semibold text-[16px] sm:text-xl text-ink group-hover:text-brand-cta transition-colors truncate">
                     {topic.title}
@@ -206,8 +320,7 @@ export function CareHubClient() {
                   {prog && (
                     <span
                       className={cn(
-                        "px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0",
-                        !isLead && "sm:hidden",
+                        "sm:hidden px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0",
                         prog.complete ? "bg-ok/12 text-ok" : "bg-brand-soft text-brand-cta"
                       )}
                     >
@@ -215,41 +328,45 @@ export function CareHubClient() {
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-mute leading-snug sm:leading-relaxed line-clamp-1 sm:line-clamp-2">
+                <p className="mt-0.5 sm:mt-1.5 text-[12.5px] sm:text-sm text-mute leading-snug sm:leading-relaxed line-clamp-1 sm:line-clamp-2">
                   {ageSnippet || topic.subtitle}
+                </p>
+                <p className="sm:hidden mt-1 text-[11px] font-semibold text-mute/90">
+                  {topic.steps.length} steps &middot; {topic.readTime}
                 </p>
               </div>
 
-              {/* Mobile trailing arrow */}
+              {/* Mobile Chevron */}
               <ChevronRight className="sm:hidden w-4 h-4 text-mute shrink-0 group-hover:text-brand-cta transition-colors" />
 
-              {/* Desktop / Tablet footer */}
-              {isLead ? (
-                <div className="hidden sm:flex items-center gap-4 shrink-0 text-xs font-semibold text-ink-soft">
-                  <span className="text-mute">
-                    {topic.steps.length} steps &middot; {topic.readTime}
-                    {prodCount !== null ? ` · ${prodCount} essentials` : ""}
-                  </span>
+              {/* Desktop Footer */}
+              <div className="hidden sm:block mt-auto pt-4">
+                {prog && (
+                  <div className="mb-3 h-1 rounded-full bg-soft overflow-hidden">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all",
+                        prog.complete ? "bg-ok" : "bg-brand-cta"
+                      )}
+                      style={{ width: `${prog.pct}%` }}
+                    />
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
+                  <span>{prodCount !== null ? `${prodCount} essentials` : "Open guide"}</span>
                   <ArrowRight className="w-4 h-4 text-mute group-hover:text-brand-cta group-hover:translate-x-1 transition-all" />
                 </div>
-              ) : (
-                <div className="hidden sm:flex mt-auto pt-5 items-center justify-between text-xs font-semibold text-ink-soft">
-                  <span>{prodCount !== null ? `${prodCount} essentials` : "Guide"}</span>
-                  <ArrowRight className="w-4 h-4 text-mute group-hover:text-brand-cta group-hover:translate-x-1 transition-all" />
-                </div>
-              )}
+              </div>
             </Link>
           );
         })}
       </div>
 
       {/* Compact Quick Safety Checks (collapsed by default) */}
-      <section className="mt-7 sm:mt-10 rounded-3xl bg-surface border border-line overflow-hidden shadow-[var(--shadow-xs)]">
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-line flex items-center justify-between gap-2">
-          <h2 className="font-display font-semibold text-[15px] sm:text-base">
-            Quick safety checks
-          </h2>
-          <span className="text-[10.5px] font-bold uppercase tracking-wider text-mute">
+      <section className="mt-8 sm:mt-12 rounded-3xl bg-surface border border-line overflow-hidden shadow-[var(--shadow-xs)]">
+        <div className="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-2">
+          <h2 className="font-display font-semibold text-base">Quick safety checks</h2>
+          <span className="px-2.5 py-0.5 rounded-full bg-soft text-[10.5px] font-bold uppercase tracking-wider text-mute">
             AAP &middot; WHO
           </span>
         </div>
@@ -262,11 +379,11 @@ export function CareHubClient() {
                   type="button"
                   onClick={() => setOpenCheck(isOpen ? null : item.label)}
                   aria-expanded={isOpen}
-                  className="w-full px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 text-left hover:bg-soft/60 transition-colors cursor-pointer"
+                  className="w-full px-5 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-4 text-left hover:bg-soft/60 transition-colors cursor-pointer"
                 >
-                  <div className="min-w-0">
+                  <div>
                     <p className="text-sm font-semibold text-ink">{item.label}</p>
-                    <p className="text-xs text-mute mt-0.5 truncate">{item.summary}</p>
+                    <p className="text-xs text-mute mt-0.5">{item.summary}</p>
                   </div>
                   <ChevronDown
                     className={cn(
@@ -276,7 +393,7 @@ export function CareHubClient() {
                   />
                 </button>
                 {isOpen && (
-                  <p className="px-4 sm:px-6 pb-4 text-sm text-ink-soft leading-relaxed max-w-[66ch]">
+                  <p className="px-5 sm:px-6 pb-4 text-sm text-ink-soft leading-relaxed max-w-[66ch]">
                     {item.detail}
                   </p>
                 )}
@@ -287,14 +404,14 @@ export function CareHubClient() {
       </section>
 
       {/* Tool Shortcuts */}
-      <div className="mt-5 sm:mt-7 grid sm:grid-cols-2 gap-3 sm:gap-4">
+      <div className="mt-6 md:mt-8 grid sm:grid-cols-2 gap-3.5 sm:gap-4">
         <Link
           href="/grow"
-          className="group rounded-2xl bg-brand-soft/80 border border-line p-3.5 sm:p-5 flex items-center justify-between gap-3.5 hover:border-brand-cta/40 transition-colors"
+          className="group rounded-2xl bg-brand-soft/80 border border-line p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-brand-cta/40 transition-colors"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0">
-              <FootprintMark className="w-4 h-4 sm:w-5 sm:h-5" />
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0 shadow-[var(--shadow-xs)]">
+              <FootprintMark className="w-5 h-5" />
             </span>
             <div className="min-w-0">
               <p className="font-semibold text-sm truncate">Grow With Me</p>
@@ -306,11 +423,11 @@ export function CareHubClient() {
 
         <Link
           href="/checklist"
-          className="group rounded-2xl bg-brand-soft/80 border border-line p-3.5 sm:p-5 flex items-center justify-between gap-3.5 hover:border-brand-cta/40 transition-colors"
+          className="group rounded-2xl bg-brand-soft/80 border border-line p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-brand-cta/40 transition-colors"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0">
-              <DaisyMark className="w-4 h-4 sm:w-5 sm:h-5" />
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0 shadow-[var(--shadow-xs)]">
+              <DaisyMark className="w-5 h-5" />
             </span>
             <div className="min-w-0">
               <p className="font-semibold text-sm truncate">Hospital Checklist</p>
@@ -322,7 +439,7 @@ export function CareHubClient() {
       </div>
 
       {/* Calm medical disclaimer */}
-      <p className="mt-6 text-xs text-mute flex items-start sm:items-center gap-2 max-w-[66ch] leading-relaxed">
+      <p className="mt-7 text-xs text-mute flex items-start sm:items-center gap-2 max-w-[68ch] leading-relaxed">
         <Stethoscope className="w-4 h-4 shrink-0 text-brand-cta mt-0.5 sm:mt-0" />
         <span>
           General care guidance informed by AAP and WHO recommendations—not medical advice. Always consult your pediatrician when unsure.
