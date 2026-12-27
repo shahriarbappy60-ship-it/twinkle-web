@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { PaymentBadges } from "@/components/ui/payment-badges";
+import { FooterWhatsAppLink } from "./StoreMetaSlots";
 
 export function Footer() {
   return (
@@ -71,7 +72,8 @@ export function Footer() {
             <Link href="/privacy" className="hover:text-ink transition-colors">
               Privacy Policy
             </Link>
-            <span>Demo storefront</span>
+            <FooterWhatsAppLink />
+            <span>Cash on delivery · Bangladesh</span>
           </div>
         </div>
       </div>

@@ -420,3 +420,96 @@ test("computeCodToCollect and cleanBusinessProfile handle COD, prepaid, partial,
     dbid: "",
   });
 });
+
+test("Admin orders search matches invoice_no, stats exclude refunded/failed revenue, and product delete cleans orphaned media", async () => {
+  const { sqlite, d1 } = createStep5Db({ seedLegacyOrders: true });
+  activeEnv = {
+    DB: d1,
+    ADMIN_PASSWORD: "super-strong-password-123",
+    SESSION_SECRET: "0123456789abcdef0123456789abcdef",
+  };
+  cookieMap = new Map();
+
+  try {
+    const sessionTokenLib = loadTsModule("src/lib/session-token.ts", realEnvMocks);
+    const token = await sessionTokenLib.createSessionToken();
+    cookieMap.set(sessionTokenLib.ADMIN_COOKIE_NAME, token);
+
+    const adminOrdersRoute = loadTsModule("src/app/api/admin/orders/route.ts", realEnvMocks);
+    const adminStatsRoute = loadTsModule("src/app/api/admin/stats/route.ts", realEnvMocks);
+    const adminProductIdRoute = loadTsModule("src/app/api/admin/products/[id]/route.ts", realEnvMocks);
+
+    // 1. Search by invoice number returns exact match
+    const searchRes = await adminOrdersRoute.GET(
+      new Request("https://twinkle.test/api/admin/orders?q=TW-INV-000002")
+    );
+    assert.equal(searchRes.status, 200);
+    const searchBody = await searchRes.json();
+    assert.equal(searchBody.orders.length, 1);
+    assert.equal(searchBody.orders[0].invoiceNo, "TW-INV-000002");
+
+    // 2. Stats exclude refunded/failed from totalRevenue and compute collectedRevenue (paid only)
+    sqlite.exec(`
+      UPDATE orders SET payment_status = 'refunded' WHERE order_no = '100003';
+    `);
+    const statsRes = await adminStatsRoute.GET();
+    assert.equal(statsRes.status, 200);
+    const statsBody = await statsRes.json();
+    // 100001: 710 paid, 100002: 710 unpaid, 100003: 770 refunded (excluded)
+    assert.equal(statsBody.stats.totalRevenue, 1420);
+    assert.equal(statsBody.stats.collectedRevenue, 710);
+    assert.ok(statsBody.recentOrders.some((o) => o.invoice_no === "TW-INV-000001"));
+
+    // 3. Orphan media cleanup removes unreferenced blob, keeps shared blob
+    const orphanId = "orphan123456.webp";
+    const sharedId = "shared123456.webp";
+    sqlite
+      .prepare("INSERT INTO media (id, mime_type, bytes, size_bytes) VALUES (?, 'image/webp', ?, 4)")
+      .run(orphanId, new Uint8Array([82, 73, 70, 70]));
+    sqlite
+      .prepare("INSERT INTO media (id, mime_type, bytes, size_bytes) VALUES (?, 'image/webp', ?, 4)")
+      .run(sharedId, new Uint8Array([82, 73, 70, 70]));
+
+    const pOrphan = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO products (slug, name, category, price, stock, min_age, max_age, image_url, active)
+           VALUES ('orphan-prod', 'Orphan', 'Clothing', 100, 1, 0, 1, ?, 1)`
+        )
+        .run(`/api/media/${orphanId}`).lastInsertRowid
+    );
+    const pShared1 = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO products (slug, name, category, price, stock, min_age, max_age, image_url, active)
+           VALUES ('shared-1', 'Shared 1', 'Clothing', 100, 1, 0, 1, ?, 1)`
+        )
+        .run(`/api/media/${sharedId}`).lastInsertRowid
+    );
+    sqlite
+      .prepare(
+        `INSERT INTO products (slug, name, category, price, stock, min_age, max_age, image_url, active)
+         VALUES ('shared-2', 'Shared 2', 'Clothing', 100, 1, 0, 1, ?, 1)`
+      )
+      .run(`/api/media/${sharedId}`);
+
+    await adminProductIdRoute.DELETE(
+      new Request(`https://twinkle.test/api/admin/products/${pOrphan}`, { method: "DELETE" }),
+      { params: Promise.resolve({ id: String(pOrphan) }) }
+    );
+    await adminProductIdRoute.DELETE(
+      new Request(`https://twinkle.test/api/admin/products/${pShared1}`, { method: "DELETE" }),
+      { params: Promise.resolve({ id: String(pShared1) }) }
+    );
+
+    assert.equal(sqlite.prepare("SELECT id FROM media WHERE id = ?").get(orphanId), undefined);
+    assert.equal(sqlite.prepare("SELECT id FROM media WHERE id = ?").get(sharedId)?.id, sharedId);
+
+    // 4. TrackClient renders Download / Print invoice link strictly for token sessions
+    const trackSrc = readRepoFile("src/components/track/TrackClient.tsx");
+    assert.equal(trackSrc.includes("Download / Print invoice"), true);
+    assert.equal(trackSrc.includes("tokenParam && trackTokenSchema.safeParse(tokenParam).success"), true);
+  } finally {
+    sqlite.close();
+  }
+});

@@ -10,20 +10,20 @@ export const metadata: Metadata = {
 
 const BLOCKS = [
   {
-    title: "1. Local-only preview storage",
-    body: "Twinkle is currently a client-side preview storefront. Your shopping bag, saved wishlist, gift box draft, hospital checklist ticks, Grow With Me birth/due date, and demo order references stay strictly inside your browser’s local storage (key: twinkle_next_v1). Nothing is transmitted to Twinkle servers or third-party trackers.",
+    title: "1. What stays on your device",
+    body: "Your shopping bag, saved wishlist, gift box draft, hospital checklist ticks, and Grow With Me birth/due date stay strictly inside your browser’s local storage (key: twinkle_next_v1).",
   },
   {
     title: "2. Child & family date privacy",
     body: "We never ask for a baby’s name, photo, or exact identity. Any birth date or due date entered inside Grow With Me is used solely on your device to match age stages and care tips, and can be cleared in one tap at any time.",
   },
   {
-    title: "3. Information at live launch",
-    body: "Once live orders open, we will collect only the details needed to fulfill deliveries (name, mobile number, delivery address, area, and order items) plus payment status through certified gateways. We will never sell or rent customer data.",
+    title: "3. Order & invoice information",
+    body: "When you place an order, we collect only the details needed to fulfill delivery and issue your invoice (name, mobile number, delivery address, area, items, optional gift note, and payment method/status). Private confirmation, tracking, and invoice links use opaque security tokens and mask phone numbers and addresses. We never sell or rent customer data.",
   },
   {
-    title: "4. Cookies & theme preference",
-    body: "Only minimal browser storage is used to remember your Light/Dark theme preference and cart contents. No advertising cookies or cross-site trackers are enabled.",
+    title: "4. Security, cookies & theme preference",
+    body: "Minimal browser storage remembers your Light/Dark theme preference and cart contents. Checkout uses Cloudflare Turnstile verification and rate limiting to protect against automated abuse. Only strictly necessary cookies are used for admin authentication; no advertising trackers are enabled.",
   },
   {
     title: "5. Your controls",
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="mt-2 text-sm text-mute">
-          Last updated: 26 December 2026 &middot; Simple, honest handling of family data.
+          Last updated: 27 December 2026 &middot; Simple, honest handling of family data.
         </p>
       </header>
 

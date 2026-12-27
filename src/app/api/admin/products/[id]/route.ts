@@ -255,9 +255,33 @@ export async function DELETE(
     }
 
     const db = await getDB();
+    const existing = await db
+      .prepare("SELECT id, image_url FROM products WHERE id = ? LIMIT 1")
+      .bind(id)
+      .first<{ id: number; image_url: string }>();
+    if (!existing) {
+      return jsonError("Product not found", 404);
+    }
+
     const res = await db.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
     if ((res.meta.changes ?? 0) === 0) {
       return jsonError("Product not found", 404);
+    }
+
+    // Best-effort cleanup of orphaned uploaded media blob (never deletes shared media)
+    if (existing.image_url?.startsWith("/api/media/")) {
+      const mediaId = existing.image_url.slice("/api/media/".length).trim();
+      if (/^[a-zA-Z0-9._-]{8,80}$/.test(mediaId)) {
+        await db
+          .prepare(
+            `DELETE FROM media
+             WHERE id = ?
+               AND NOT EXISTS (SELECT 1 FROM products WHERE image_url = ?)`
+          )
+          .bind(mediaId, existing.image_url)
+          .run()
+          .catch(() => {});
+      }
     }
 
     return Response.json({ ok: true, id }, { headers: { "Cache-Control": "no-store" } });

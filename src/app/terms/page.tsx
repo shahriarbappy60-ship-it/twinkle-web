@@ -11,10 +11,10 @@ export const metadata: Metadata = {
 const SECTIONS = [
   {
     id: "overview",
-    title: "1. About Twinkle & Preview Status",
+    title: "1. About Twinkle",
     body: [
       "Welcome to Twinkle (“Where Love Begins”). These Terms & Conditions govern your use of the Twinkle website and any order placed with us in Bangladesh.",
-      "This version of the storefront is currently an interactive preview. Orders submitted at checkout are stored locally inside your browser for demonstration only—no payment is charged and no physical shipment is created until official launch.",
+      "Orders submitted through checkout are recorded with a unique order reference (TW-XXXXXX) and sequential invoice number (TW-INV-XXXXXX). Digital wallet and card gateways marked as demo do not charge real funds until live gateway activation.",
     ],
   },
   {
@@ -79,10 +79,10 @@ const SECTIONS = [
   },
   {
     id: "privacy",
-    title: "9. Privacy & Browser Storage",
+    title: "9. Privacy & Data Handling",
     body: [
-      "In this preview build, your bag, saved wishlist, gift box draft, hospital checklist ticks, Grow With Me date, and demo orders stay strictly in your browser’s local storage.",
-      "Please review our Privacy Policy for full details on how information is handled now and once live checkout launches.",
+      "Your bag, saved wishlist, gift box draft, hospital checklist ticks, and Grow With Me date stay in your browser’s local storage. When you place an order, only the details required to fulfill delivery and generate your invoice are stored securely on our servers.",
+      "Private order confirmation and invoice links use opaque security tokens with masked phone numbers and addresses. Please review our Privacy Policy for full details.",
     ],
   },
   {
@@ -120,7 +120,7 @@ export default function TermsPage() {
           Terms &amp; Conditions
         </h1>
         <p className="mt-2 text-sm text-mute">
-          Last updated: 26 December 2026 &middot; Clear rules for using Twinkle in Bangladesh.
+          Last updated: 27 December 2026 &middot; Clear rules for using Twinkle in Bangladesh.
         </p>
       </header>
 
@@ -135,8 +135,8 @@ export default function TermsPage() {
           <p className="text-xs text-mute mt-0.5">Unused items with original tags</p>
         </div>
         <div>
-          <p className="font-bold text-ink">Preview mode</p>
-          <p className="text-xs text-mute mt-0.5">No real charges processed yet</p>
+          <p className="font-bold text-ink">Secure ordering</p>
+          <p className="text-xs text-mute mt-0.5">Invoices &amp; private tracking links</p>
         </div>
       </div>
 

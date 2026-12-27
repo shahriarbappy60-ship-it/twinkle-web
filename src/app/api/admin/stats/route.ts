@@ -28,13 +28,15 @@ export async function GET() {
           `SELECT
             COUNT(*) AS total_orders,
             SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_orders,
-            SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END) AS total_revenue
+            SUM(CASE WHEN status != 'cancelled' AND payment_status NOT IN ('refunded', 'failed') THEN total ELSE 0 END) AS total_revenue,
+            SUM(CASE WHEN status != 'cancelled' AND payment_status = 'paid' THEN total ELSE 0 END) AS collected_revenue
            FROM orders`
         )
         .first<{
           total_orders: number;
           pending_orders: number;
           total_revenue: number | null;
+          collected_revenue: number | null;
         }>(),
       db
         .prepare(
@@ -43,11 +45,12 @@ export async function GET() {
         .all<{ id: number; name: string; category: string; stock: number; price: number; image_url: string }>(),
       db
         .prepare(
-          "SELECT id, order_no, customer_name, phone, status, total, created_at FROM orders ORDER BY created_at DESC LIMIT 6"
+          "SELECT id, order_no, invoice_no, customer_name, phone, status, total, created_at FROM orders ORDER BY created_at DESC LIMIT 6"
         )
         .all<{
           id: number;
           order_no: string;
+          invoice_no: string | null;
           customer_name: string;
           phone: string;
           status: string;
@@ -66,6 +69,7 @@ export async function GET() {
           totalOrders: orderStats?.total_orders ?? 0,
           pendingOrders: orderStats?.pending_orders ?? 0,
           totalRevenue: orderStats?.total_revenue ?? 0,
+          collectedRevenue: orderStats?.collected_revenue ?? 0,
         },
         lowStock: lowStockRes.results ?? [],
         recentOrders: recentOrdersRes.results ?? [],

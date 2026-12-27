@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Gift } from "lucide-react";
+import Link from "next/link";
+import { FileText, Gift } from "lucide-react";
 import { RIBBONS } from "@/data/products";
 import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import { trackSchema, trackTokenSchema } from "@/lib/validation";
@@ -216,6 +217,9 @@ export function TrackClient() {
               <p className="font-display font-semibold text-lg tabular-nums">
                 TW-{found.no}
               </p>
+              {found.invoiceNo && (
+                <p className="text-[11px] font-mono text-mute tabular-nums">{found.invoiceNo}</p>
+              )}
               <p className="text-xs text-mute">{found.date}</p>
             </div>
             <span
@@ -317,10 +321,22 @@ export function TrackClient() {
             </ul>
           )}
 
-          <div className="mt-6 pt-4 border-t border-line flex justify-between text-sm">
+          <div className="mt-6 pt-4 border-t border-line flex flex-wrap items-center justify-between gap-3 text-sm">
             <span className="text-mute">{found.pay}</span>
             <Price amount={found.total} className="font-bold" />
           </div>
+
+          {tokenParam && trackTokenSchema.safeParse(tokenParam).success && (
+            <div className="mt-4 pt-3 border-t border-line/70 flex justify-end">
+              <Link
+                href={`/order/${encodeURIComponent(tokenParam)}/invoice`}
+                className="h-9 px-4 rounded-full bg-soft text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-soft hover:text-brand-cta transition-colors"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Download / Print invoice
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </div>

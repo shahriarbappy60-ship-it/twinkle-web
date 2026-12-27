@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { Navbar } from "./Navbar";
 import { Footer } from "./Footer";
 import { MobileTabBar } from "./MobileTabBar";
+import { ShopNoticeBar } from "./StoreMetaSlots";
 import { BagDrawer } from "@/components/cart/BagDrawer";
 import { SearchModal } from "@/components/search/SearchModal";
 import { Toast } from "@/components/ui/Toast";
@@ -41,6 +42,7 @@ export function StorefrontChrome({ children }: { children: React.ReactNode }) {
       >
         Skip to content
       </a>
+      <ShopNoticeBar />
       <Navbar />
       <main id="main" className="flex-1">
         {children}

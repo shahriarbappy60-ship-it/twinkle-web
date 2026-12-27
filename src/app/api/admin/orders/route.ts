@@ -44,9 +44,11 @@ export async function GET(req: Request) {
       binds.push(status);
     }
     if (q) {
-      where.push("(LOWER(order_no) LIKE ? OR LOWER(customer_name) LIKE ? OR phone LIKE ?)");
+      where.push(
+        "(LOWER(order_no) LIKE ? OR LOWER(COALESCE(invoice_no, '')) LIKE ? OR LOWER(customer_name) LIKE ? OR phone LIKE ?)"
+      );
       const like = `%${q}%`;
-      binds.push(like, like, like);
+      binds.push(like, like, like, like);
     }
 
     const sql = `SELECT * FROM orders${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT 100`;
