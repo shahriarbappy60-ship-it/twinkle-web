@@ -1,4 +1,4 @@
-import type { OrderStatus, PaymentStatus } from "./cms-validation";
+import type { OrderStatus, PaymentStatus, ReturnStatus } from "./cms-validation";
 
 export type RevenueRangeKey = "today" | "7d" | "month" | "last_month" | "all" | "custom";
 
@@ -63,6 +63,13 @@ function isValidYmd(ymd: string | null | undefined): ymd is string {
     dt.getUTCMonth() === m - 1 &&
     dt.getUTCDate() === d
   );
+}
+
+export function isValidCustomDateBounds(
+  rawFrom: string | null | undefined,
+  rawTo: string | null | undefined
+): boolean {
+  return isValidYmd(rawFrom) && isValidYmd(rawTo);
 }
 
 /**
@@ -184,6 +191,7 @@ export interface RevenueOrderInput {
   status: OrderStatus;
   paymentMethod: string;
   paymentStatus: PaymentStatus;
+  returnStatus?: ReturnStatus;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -212,12 +220,15 @@ export interface RevenueOrderRow {
   paymentMethod: string;
   paymentBucket: PaymentMethodBucket;
   paymentStatus: PaymentStatus;
+  returnStatus: ReturnStatus;
   subtotal: number;
   deliveryFee: number;
   total: number;
   productCost: number;
   estProfit: number;
+  profitIncomplete: boolean;
   excluded: boolean;
+  exclusionReason: string | null;
   itemCount: number;
   createdAt: string;
 }
@@ -230,6 +241,7 @@ export interface RevenueSummary {
   dueAmount: number;
   productCost: number;
   estimatedProfit: number;
+  profitIncomplete: boolean;
   countedOrders: number;
   deliveredOrders: number;
   activeOrders: number;
@@ -248,8 +260,28 @@ export interface RevenueReportPayload {
 
 const BUCKET_ORDER: PaymentMethodBucket[] = ["COD", "bKash", "Nagad", "Card", "Other"];
 
-export function isExcludedFromRevenue(status: OrderStatus, paymentStatus: PaymentStatus): boolean {
-  return status === "cancelled" || paymentStatus === "refunded" || paymentStatus === "failed";
+export function isReturnedOrder(returnStatus: ReturnStatus = "none"): boolean {
+  return returnStatus === "received_sellable" || returnStatus === "received_damaged";
+}
+
+export function getRevenueExclusionReason(
+  status: OrderStatus,
+  paymentStatus: PaymentStatus,
+  returnStatus: ReturnStatus = "none"
+): string | null {
+  if (status === "cancelled") return "cancelled";
+  if (paymentStatus === "refunded") return "refunded";
+  if (paymentStatus === "failed") return "failed";
+  if (isReturnedOrder(returnStatus)) return "returned";
+  return null;
+}
+
+export function isExcludedFromRevenue(
+  status: OrderStatus,
+  paymentStatus: PaymentStatus,
+  returnStatus: ReturnStatus = "none"
+): boolean {
+  return getRevenueExclusionReason(status, paymentStatus, returnStatus) !== null;
 }
 
 export function buildRevenueSummary(
@@ -276,8 +308,11 @@ export function buildRevenueSummary(
   let missingCostLines = 0;
 
   const rows: RevenueOrderRow[] = orders.map((o) => {
-    const excluded = isExcludedFromRevenue(o.status, o.paymentStatus);
+    const returnStatus: ReturnStatus = o.returnStatus ?? "none";
+    const exclusionReason = getRevenueExclusionReason(o.status, o.paymentStatus, returnStatus);
+    const excluded = exclusionReason !== null;
     const paymentBucket = normalizePaymentBucket(o.paymentMethod);
+    const profitIncomplete = !excluded && o.missingCostLines > 0;
 
     if (excluded) {
       excludedOrders += 1;
@@ -323,12 +358,15 @@ export function buildRevenueSummary(
       paymentMethod: o.paymentMethod,
       paymentBucket,
       paymentStatus: o.paymentStatus,
+      returnStatus,
       subtotal: o.subtotal,
       deliveryFee: o.deliveryFee,
       total: o.total,
       productCost: o.productCost,
       estProfit: excluded ? 0 : o.subtotal - o.productCost,
+      profitIncomplete,
       excluded,
+      exclusionReason,
       itemCount: o.itemCount,
       createdAt: o.createdAt,
     };
@@ -348,6 +386,7 @@ export function buildRevenueSummary(
       dueAmount,
       productCost,
       estimatedProfit: subtotalSales - productCost,
+      profitIncomplete: missingCostLines > 0,
       countedOrders,
       deliveredOrders,
       activeOrders,
@@ -380,12 +419,14 @@ export function formatRevenueCsv(report: RevenueReportPayload): string {
     "Payment Method",
     "Payment Status",
     "Order Status",
+    "Return Status",
     "Items",
     "Subtotal (BDT)",
     "Delivery (BDT)",
     "Total (BDT)",
     "Product Cost (BDT)",
     "Est. Profit (BDT)",
+    "Cost Complete",
     "Counted In Sales",
   ];
 
@@ -408,13 +449,15 @@ export function formatRevenueCsv(report: RevenueReportPayload): string {
         o.paymentBucket,
         o.paymentStatus,
         o.status,
+        o.returnStatus,
         o.itemCount,
         o.subtotal,
         o.deliveryFee,
         o.total,
         o.productCost,
         o.excluded ? 0 : o.estProfit,
-        o.excluded ? "No (Excluded)" : "Yes",
+        o.excluded ? "N/A" : o.profitIncomplete ? "Incomplete (missing cost)" : "Yes",
+        o.excluded ? `No (${o.exclusionReason ?? "excluded"})` : "Yes",
       ]
         .map(csvCell)
         .join(",")

@@ -35,6 +35,10 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const status = url.searchParams.get("status")?.trim() || "all";
     const q = url.searchParams.get("q")?.trim().toLowerCase() || "";
+    const rawLimit = Number(url.searchParams.get("limit") ?? "100");
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 200) : 100;
+    const rawOffset = Number(url.searchParams.get("offset") ?? "0");
+    const offset = Number.isFinite(rawOffset) ? Math.max(Math.trunc(rawOffset), 0) : 0;
 
     const where: string[] = [];
     const binds: string[] = [];
@@ -51,12 +55,25 @@ export async function GET(req: Request) {
       binds.push(like, like, like, like);
     }
 
-    const sql = `SELECT * FROM orders${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT 100`;
-    const { results: orderRows } = await db.prepare(sql).bind(...binds).all<AdminOrderRow>();
+    const whereSql = where.length ? ` WHERE ${where.join(" AND ")}` : "";
+    const [{ results: orderRows }, countRow] = await Promise.all([
+      db
+        .prepare(`SELECT * FROM orders${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+        .bind(...binds, limit, offset)
+        .all<AdminOrderRow>(),
+      db
+        .prepare(`SELECT COUNT(*) AS total FROM orders${whereSql}`)
+        .bind(...binds)
+        .first<{ total: number }>(),
+    ]);
     const orders = orderRows ?? [];
+    const totalCount = Number(countRow?.total ?? orders.length);
 
     if (orders.length === 0) {
-      return Response.json({ orders: [] }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json(
+        { orders: [], total: totalCount, limit, offset, hasMore: false },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     const orderIds = orders.map((o) => o.id);
@@ -138,7 +155,7 @@ export async function GET(req: Request) {
     }));
 
     return Response.json(
-      { orders: dtos },
+      { orders: dtos, total: totalCount, limit, offset, hasMore: offset + dtos.length < totalCount },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

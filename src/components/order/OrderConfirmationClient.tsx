@@ -9,7 +9,7 @@ import { maskAddress, maskBDPhone } from "@/lib/privacy";
 import { trackTokenSchema } from "@/lib/validation";
 import { useTwinkleStore, type OrderRecord } from "@/store/useTwinkleStore";
 import { DaisyMark } from "@/components/ui/brand-marks";
-import { PaymentLogo, type PaymentMethod } from "@/components/ui/payment-badges";
+import { PaymentLogo } from "@/components/ui/payment-badges";
 import { Price } from "@/components/ui/price";
 
 type DisplayOrder = PublicOrderDTO | OrderRecord;
@@ -155,7 +155,7 @@ export function OrderConfirmationClient({ token }: { token: string }) {
           <div className="mt-6 space-y-3 text-left">
             <div className="rounded-2xl bg-soft p-4 flex items-center justify-between gap-3 text-sm">
               <span className="inline-flex items-center gap-2.5 text-mute min-w-0">
-                <PaymentLogo method={order.pay as PaymentMethod} className="h-7 px-1.5" />
+                <PaymentLogo method={order.pay} className="h-7 px-1.5" />
                 <span className="truncate">{order.pay}</span>
               </span>
               <Price amount={order.total} className="font-bold text-base shrink-0" />

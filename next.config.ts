@@ -1,9 +1,15 @@
 import type { NextConfig } from "next";
 
+const noIndexHeaders = [
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  { key: "Cache-Control", value: "no-store" },
+];
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
   { key: "X-DNS-Prefetch-Control", value: "on" },
   {
     key: "Permissions-Policy",
@@ -16,8 +22,6 @@ const privateTokenHeaders = [
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
   { key: "Cache-Control", value: "no-store" },
 ];
-
-const noIndexHeaders = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 
 const nextConfig: NextConfig = {
   images: {
@@ -42,6 +46,10 @@ const nextConfig: NextConfig = {
       {
         source: "/track/:path*",
         headers: privateTokenHeaders,
+      },
+      {
+        source: "/admin",
+        headers: noIndexHeaders,
       },
       {
         source: "/admin/:path*",

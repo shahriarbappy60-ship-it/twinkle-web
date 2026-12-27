@@ -9,7 +9,9 @@ export const checkoutSchema = z.object({
     .refine((v) => /^01[3-9]\d{8}$/.test(v), "Enter a valid 11-digit BD mobile number"),
   addr: z.string().trim().min(10, "Enter your full address"),
   area: z.enum(["in", "out"]),
-  pay: z.enum(["Cash on delivery", "bKash (demo)", "Nagad (demo)", "Card (demo)"]),
+  pay: z.enum(["Cash on delivery"], {
+    error: "Only Cash on delivery is currently supported",
+  }),
 });
 
 export const trackSchema = z.object({

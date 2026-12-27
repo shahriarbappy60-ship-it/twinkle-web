@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useTheme } from "next-themes";
+import { useTheme } from "@/components/theme-provider";
 import { motion } from "framer-motion";
 import { Moon, Search, ShoppingBag, Sun } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
@@ -48,12 +48,12 @@ export function Navbar() {
         scrolled && "shadow-[var(--shadow-xs)]"
       )}
     >
-      <div className="max-w-[1200px] mx-auto px-4 md:px-6 h-16 flex items-center justify-between gap-3">
+      <div className="max-w-[1200px] mx-auto px-3 md:px-4 lg:px-6 h-16 flex items-center justify-between gap-2 lg:gap-3">
         <BrandLogo />
 
         <nav
           aria-label="Primary"
-          className="hidden md:flex items-center gap-1 p-1 rounded-full bg-soft border border-line"
+          className="hidden md:flex items-center gap-0.5 lg:gap-1 p-1 rounded-full bg-soft border border-line shrink-0"
         >
           {NAV_LINKS.map((item) => {
             const active =
@@ -66,7 +66,7 @@ export function Navbar() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative px-4 py-2 rounded-full text-sm font-semibold transition-colors",
+                  "relative px-2.5 lg:px-4 py-2 rounded-full text-[13px] lg:text-sm font-semibold transition-colors whitespace-nowrap shrink-0",
                   active ? "text-ink" : "text-mute hover:text-ink"
                 )}
               >
@@ -83,41 +83,47 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Search"
-            className="w-11 h-11 rounded-full bg-surface border border-line inline-flex items-center justify-center text-ink hover:border-line-strong transition-colors cursor-pointer"
+            className="w-10 h-10 lg:w-11 lg:h-11 rounded-full bg-surface border border-line inline-flex items-center justify-center text-ink hover:border-line-strong transition-colors cursor-pointer shrink-0"
           >
-            <Search className="w-[19px] h-[19px]" strokeWidth={1.75} />
+            <Search className="w-[18px] h-[18px] lg:w-[19px] lg:h-[19px]" strokeWidth={1.75} />
           </button>
 
           <button
             type="button"
             onClick={() => setTheme(isDark ? "light" : "dark")}
-            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            className="w-11 h-11 rounded-full bg-surface border border-line inline-flex items-center justify-center text-ink hover:border-line-strong transition-colors cursor-pointer"
+            aria-label={
+              mounted
+                ? isDark
+                  ? "Switch to light mode"
+                  : "Switch to dark mode"
+                : "Toggle color theme"
+            }
+            className="w-10 h-10 lg:w-11 lg:h-11 rounded-full bg-surface border border-line inline-flex items-center justify-center text-ink hover:border-line-strong transition-colors cursor-pointer shrink-0"
           >
             {mounted ? (
               isDark ? (
-                <Sun className="w-[19px] h-[19px]" strokeWidth={1.75} />
+                <Sun className="w-[18px] h-[18px] lg:w-[19px] lg:h-[19px]" strokeWidth={1.75} />
               ) : (
-                <Moon className="w-[19px] h-[19px]" strokeWidth={1.75} />
+                <Moon className="w-[18px] h-[18px] lg:w-[19px] lg:h-[19px]" strokeWidth={1.75} />
               )
             ) : (
-              <Moon className="w-[19px] h-[19px] opacity-60" strokeWidth={1.75} />
+              <Moon className="w-[18px] h-[18px] lg:w-[19px] lg:h-[19px] opacity-60" strokeWidth={1.75} />
             )}
           </button>
 
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label={`Open bag (${count} items)`}
-            className="h-11 pl-3.5 pr-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-2 text-sm font-semibold text-ink hover:border-line-strong transition-colors cursor-pointer"
+            aria-label={`Open bag (${count} ${count === 1 ? "item" : "items"})`}
+            className="h-10 lg:h-11 pl-3 pr-2 lg:pl-3.5 lg:pr-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5 lg:gap-2 text-sm font-semibold text-ink hover:border-line-strong transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <ShoppingBag className="w-[18px] h-[18px]" strokeWidth={1.8} />
-            <span className="hidden sm:inline">Bag</span>
+            <ShoppingBag className="w-[18px] h-[18px] shrink-0" strokeWidth={1.8} />
+            <span className="hidden lg:inline">Bag</span>
             <span
               className={cn(
                 "min-w-6 h-6 px-1.5 rounded-full text-xs font-bold grid place-items-center tabular-nums transition-colors",

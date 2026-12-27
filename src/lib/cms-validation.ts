@@ -203,28 +203,49 @@ export const productPatchSchema = z
 
 export const createOrderSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
-  turnstileToken: z.string().trim().min(1, "Please complete verification").max(2048),
-  name: z.string().trim().min(2, "Enter your full name").max(120),
+  turnstileToken: z
+    .string({ error: "Please complete human verification" })
+    .trim()
+    .min(1, "Please complete human verification")
+    .max(2048),
+  name: z
+    .string({ error: "Enter your full name" })
+    .trim()
+    .min(2, "Enter your full name")
+    .max(120, "Name is too long"),
   phone: z
-    .string()
+    .string({ error: "Enter a valid 11-digit BD mobile number" })
     .transform((v) => normalizeBDPhone(v))
     .refine((v) => /^01[3-9]\d{8}$/.test(v), "Enter a valid 11-digit BD mobile number"),
-  addr: z.string().trim().min(10, "Enter your full address").max(400),
-  area: z.enum(["in", "out"]),
-  pay: z.enum(["Cash on delivery", "bKash (demo)", "Nagad (demo)", "Card (demo)", "bKash", "Nagad", "Card"]),
+  addr: z
+    .string({ error: "Enter your full address" })
+    .trim()
+    .min(10, "Enter your full address")
+    .max(400, "Address is too long"),
+  area: z.enum(["in", "out"], {
+    error: "Select a delivery area (Inside or Outside Dhaka)",
+  }),
+  pay: z.enum(["Cash on delivery"], {
+    error: "Cash on delivery is the only supported payment method",
+  }),
   giftRibbon: z.enum(["", ...RIBBON_VALUES]).optional().default(""),
-  giftNote: z.string().trim().max(240).optional().default(""),
+  giftNote: z.string().trim().max(240, "Gift note is too long").optional().default(""),
   items: z
     .array(
       z.object({
-        productId: z.coerce.number().int().positive(),
+        productId: z.coerce.number().int().positive("Invalid product"),
         size: z.string().trim().max(40).optional().default(""),
-        qty: z.coerce.number().int().min(1).max(50),
+        qty: z.coerce
+          .number({ error: "Enter a valid quantity" })
+          .int("Quantity must be a whole number")
+          .min(1, "Quantity must be at least 1")
+          .max(50, "Maximum 50 per item"),
         isGift: z.boolean().optional().default(false),
-      })
+      }),
+      { error: "Bag is empty" }
     )
     .min(1, "Bag is empty")
-    .max(30),
+    .max(30, "Maximum 30 different items per order"),
 });
 
 export const orderPatchSchema = z.object({

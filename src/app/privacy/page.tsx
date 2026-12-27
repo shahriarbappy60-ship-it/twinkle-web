@@ -5,7 +5,7 @@ import { Lock } from "lucide-react";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Twinkle protects your family’s privacy across shopping, Grow With Me dates, saved items, and demo orders.",
+    "How Twinkle protects your family’s privacy across shopping, Grow With Me dates, saved items, and orders.",
 };
 
 const BLOCKS = [

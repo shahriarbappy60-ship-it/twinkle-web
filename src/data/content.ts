@@ -38,9 +38,9 @@ export const GUIDE_ITEMS = [
 ] as const;
 
 export const FAQ_ITEMS = [
-  ["Is checkout live?", "This is an interactive preview. Orders are saved locally in your browser—no payment is charged."],
+  ["Is checkout live?", "Yes. We currently accept Cash on Delivery (COD) across Bangladesh. Every order receives a unique reference (TW-XXXXXX) and sequential invoice number (TW-INV-XXXXXX)."],
   ["When is delivery free?", "Automatically free across Bangladesh from ৳3,000. Below that, ৳60 inside Dhaka and ৳120 outside."],
   ["Do I need an account?", "No. Quick guest checkout is built in."],
   ["What is the return policy?", "7-day returns on unused clothing, toys, and gear with original tags."],
-  ["Where is my data kept?", "Bag, saved items, checklist, and Grow With Me date stay privately inside your browser."],
+  ["Where is my data kept?", "Your bag, saved items, checklist, and Grow With Me date stay privately inside your browser. Placed orders are stored securely on our server for delivery, with masked tracking and invoice links."],
 ] as const;

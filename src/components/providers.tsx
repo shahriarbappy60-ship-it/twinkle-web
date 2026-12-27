@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { ThemeProvider } from "next-themes";
+import { ThemeProvider } from "@/components/theme-provider";
 import { MotionConfig } from "framer-motion";
 import { useCatalogStore } from "@/store/useCatalogStore";
 
@@ -18,7 +18,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [hydrate, isAdmin]);
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <ThemeProvider>
       <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </ThemeProvider>
   );

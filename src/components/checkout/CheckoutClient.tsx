@@ -41,10 +41,7 @@ const PAYMENT_OPTIONS: {
   label: string;
   hint: string;
 }[] = [
-  { value: "Cash on delivery", label: "Cash on delivery", hint: "Pay on arrival" },
-  { value: "bKash (demo)", label: "bKash", hint: "Wallet · demo" },
-  { value: "Nagad (demo)", label: "Nagad", hint: "Wallet · demo" },
-  { value: "Card (demo)", label: "Card", hint: "Visa / MC · demo" },
+  { value: "Cash on delivery", label: "Cash on delivery", hint: "Pay when your parcel arrives" },
 ];
 
 export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string }) {
@@ -333,7 +330,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
               <legend className="block text-xs font-bold uppercase tracking-wider text-mute mb-2">
                 Payment method
               </legend>
-              <div className="grid sm:grid-cols-2 gap-2.5">
+              <div className="grid gap-2.5">
                 {PAYMENT_OPTIONS.map((opt) => {
                   const selected = pay === opt.value;
                   return (

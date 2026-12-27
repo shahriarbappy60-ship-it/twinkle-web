@@ -44,8 +44,9 @@ test("buildRevenueSummary separates paid, due, cost, profit, and excluded orders
         phone: "01711111111",
         area: "in",
         status: "delivered",
-        paymentMethod: "bKash (demo)",
+        paymentMethod: "bKash",
         paymentStatus: "paid",
+        returnStatus: "none",
         subtotal: 1000,
         deliveryFee: 60,
         total: 1060,
@@ -64,6 +65,7 @@ test("buildRevenueSummary separates paid, due, cost, profit, and excluded orders
         status: "pending",
         paymentMethod: "Cash on delivery",
         paymentStatus: "unpaid",
+        returnStatus: "none",
         subtotal: 2000,
         deliveryFee: 120,
         total: 2120,
@@ -80,8 +82,9 @@ test("buildRevenueSummary separates paid, due, cost, profit, and excluded orders
         phone: "01911111111",
         area: "in",
         status: "cancelled",
-        paymentMethod: "Nagad (demo)",
+        paymentMethod: "Nagad",
         paymentStatus: "unpaid",
+        returnStatus: "none",
         subtotal: 500,
         deliveryFee: 60,
         total: 560,
@@ -90,13 +93,70 @@ test("buildRevenueSummary separates paid, due, cost, profit, and excluded orders
         productCost: 200,
         missingCostLines: 0,
       },
+      {
+        id: 4,
+        orderNo: "1004",
+        invoiceNo: "TW-INV-000004",
+        customerName: "Returned Sellable",
+        phone: "01611111111",
+        area: "in",
+        status: "delivered",
+        paymentMethod: "Cash on delivery",
+        paymentStatus: "paid",
+        returnStatus: "received_sellable",
+        subtotal: 700,
+        deliveryFee: 60,
+        total: 760,
+        createdAt: "2026-12-23T10:00:00.000Z",
+        itemCount: 1,
+        productCost: 300,
+        missingCostLines: 0,
+      },
+      {
+        id: 5,
+        orderNo: "1005",
+        invoiceNo: "TW-INV-000005",
+        customerName: "Returned Damaged",
+        phone: "01511111111",
+        area: "in",
+        status: "delivered",
+        paymentMethod: "Cash on delivery",
+        paymentStatus: "paid",
+        returnStatus: "received_damaged",
+        subtotal: 400,
+        deliveryFee: 60,
+        total: 460,
+        createdAt: "2026-12-24T10:00:00.000Z",
+        itemCount: 1,
+        productCost: 150,
+        missingCostLines: 0,
+      },
+      {
+        id: 6,
+        orderNo: "1006",
+        invoiceNo: "TW-INV-000006",
+        customerName: "Refunded User",
+        phone: "01411111111",
+        area: "in",
+        status: "delivered",
+        paymentMethod: "Cash on delivery",
+        paymentStatus: "refunded",
+        returnStatus: "none",
+        subtotal: 300,
+        deliveryFee: 60,
+        total: 360,
+        createdAt: "2026-12-25T10:00:00.000Z",
+        itemCount: 1,
+        productCost: 100,
+        missingCostLines: 0,
+      },
     ],
     bounds
   );
 
   assert.equal(report.summary.countedOrders, 2);
-  assert.equal(report.summary.excludedOrders, 1);
-  assert.equal(report.summary.excludedTotal, 560);
+  assert.equal(report.summary.excludedOrders, 4);
+  assert.equal(report.summary.excludedTotal, 560 + 760 + 460 + 360);
   assert.equal(report.summary.totalSales, 3180);
   assert.equal(report.summary.subtotalSales, 3000);
   assert.equal(report.summary.deliveryTotal, 180);
@@ -105,8 +165,21 @@ test("buildRevenueSummary separates paid, due, cost, profit, and excluded orders
   assert.equal(report.summary.productCost, 600);
   assert.equal(report.summary.estimatedProfit, 2400);
   assert.equal(report.summary.missingCostLines, 1);
+  assert.equal(report.summary.profitIncomplete, true);
   assert.equal(report.summary.deliveredOrders, 1);
   assert.equal(report.summary.activeOrders, 1);
+
+  const returnedRow = report.orders.find((o) => o.id === 4);
+  assert.equal(returnedRow.excluded, true);
+  assert.equal(returnedRow.exclusionReason, "returned");
+  assert.equal(returnedRow.estProfit, 0);
+
+  const refundedRow = report.orders.find((o) => o.id === 6);
+  assert.equal(refundedRow.excluded, true);
+  assert.equal(refundedRow.exclusionReason, "refunded");
+
+  const incompleteRow = report.orders.find((o) => o.id === 2);
+  assert.equal(incompleteRow.profitIncomplete, true);
 
   const bkash = report.byPayment.find((r) => r.bucket === "bKash");
   const cod = report.byPayment.find((r) => r.bucket === "COD");
@@ -114,6 +187,42 @@ test("buildRevenueSummary separates paid, due, cost, profit, and excluded orders
   assert.equal(bkash.collected, 1060);
   assert.equal(cod.totalSales, 2120);
   assert.equal(cod.due, 2120);
+
+  const csv = rev.formatRevenueCsv(report);
+  assert.equal(csv.includes('"Incomplete (missing cost)"'), true);
+  assert.equal(csv.includes('"No (returned)"'), true);
+  assert.equal(csv.includes('"No (refunded)"'), true);
+  assert.equal(csv.includes('"No (cancelled)"'), true);
+});
+
+test("buildRevenueSummary marks profitIncomplete false when all counted lines have cost", () => {
+  const bounds = rev.resolveRevenueDateBounds("all");
+  const report = rev.buildRevenueSummary(
+    [
+      {
+        id: 1,
+        orderNo: "2001",
+        invoiceNo: "TW-INV-000010",
+        customerName: "Complete Cost",
+        phone: "01711111111",
+        area: "in",
+        status: "delivered",
+        paymentMethod: "Cash on delivery",
+        paymentStatus: "paid",
+        returnStatus: "none",
+        subtotal: 1000,
+        deliveryFee: 60,
+        total: 1060,
+        createdAt: "2026-12-20T10:00:00.000Z",
+        itemCount: 1,
+        productCost: 600,
+        missingCostLines: 0,
+      },
+    ],
+    bounds
+  );
+  assert.equal(report.summary.profitIncomplete, false);
+  assert.equal(report.summary.estimatedProfit, 400);
 });
 
 test("formatRevenueCsv neutralizes formula injection cells", () => {

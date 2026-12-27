@@ -28,8 +28,8 @@ export async function GET() {
           `SELECT
             COUNT(*) AS total_orders,
             SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_orders,
-            SUM(CASE WHEN status != 'cancelled' AND payment_status NOT IN ('refunded', 'failed') THEN total ELSE 0 END) AS total_revenue,
-            SUM(CASE WHEN status != 'cancelled' AND payment_status = 'paid' THEN total ELSE 0 END) AS collected_revenue
+            SUM(CASE WHEN status != 'cancelled' AND payment_status NOT IN ('refunded', 'failed') AND return_status NOT IN ('received_sellable', 'received_damaged') THEN total ELSE 0 END) AS total_revenue,
+            SUM(CASE WHEN status != 'cancelled' AND payment_status = 'paid' AND return_status NOT IN ('received_sellable', 'received_damaged') THEN total ELSE 0 END) AS collected_revenue
            FROM orders`
         )
         .first<{

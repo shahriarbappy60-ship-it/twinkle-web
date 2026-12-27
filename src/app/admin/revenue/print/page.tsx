@@ -162,12 +162,15 @@ export default function AdminRevenuePrintPage() {
           </div>
           <div className="print-badge rounded-xl border border-[#cfd6ea] bg-[#eef2fb] p-3">
             <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#485b95]">
-              Est. Profit
+              {s.profitIncomplete ? "Est. Profit (incomplete)" : "Est. Profit"}
             </p>
             <p className="text-lg font-bold tabular-nums text-[#1b2238] mt-1">
               <Price amount={s.estimatedProfit} />
+              {s.profitIncomplete && <span>*</span>}
             </p>
-            <p className="text-[10.5px] text-[#58627e]">Subtotal − cost</p>
+            <p className="text-[10.5px] text-[#58627e]">
+              {s.profitIncomplete ? `${s.missingCostLines} line(s) missing cost` : "Subtotal − cost"}
+            </p>
           </div>
         </section>
 
@@ -202,7 +205,7 @@ export default function AdminRevenuePrintPage() {
             Product subtotal: <strong>৳{s.subtotalSales.toLocaleString("en-IN")}</strong> &middot;
             Delivery fees: <strong>৳{s.deliveryTotal.toLocaleString("en-IN")}</strong> &middot;
             Product cost: <strong>৳{s.productCost.toLocaleString("en-IN")}</strong> &middot;
-            Excluded (cancelled/refunded/failed): <strong>{s.excludedOrders}</strong> (৳{s.excludedTotal.toLocaleString("en-IN")})
+            Excluded (cancelled/returned/refunded/failed): <strong>{s.excludedOrders}</strong> (৳{s.excludedTotal.toLocaleString("en-IN")})
           </p>
         </section>
 
@@ -244,13 +247,13 @@ export default function AdminRevenuePrintPage() {
                     <td className="py-2 px-2">{o.customerName}</td>
                     <td className="py-2 px-2 whitespace-nowrap">{o.paymentBucket}</td>
                     <td className="py-2 px-2 whitespace-nowrap capitalize">
-                      {o.excluded ? `${o.status} (excl.)` : `${o.status} · ${o.paymentStatus}`}
+                      {o.excluded ? `${o.exclusionReason ?? o.status} (excl.)` : `${o.status} · ${o.paymentStatus}`}
                     </td>
                     <td className="py-2 px-2 text-right whitespace-nowrap tabular-nums text-[#4a5572]">
                       {o.excluded ? "—" : `৳${o.productCost.toLocaleString("en-IN")}`}
                     </td>
                     <td className="py-2 px-2 text-right whitespace-nowrap tabular-nums">
-                      {o.excluded ? "—" : `৳${o.estProfit.toLocaleString("en-IN")}`}
+                      {o.excluded ? "—" : `৳${o.estProfit.toLocaleString("en-IN")}${o.profitIncomplete ? "*" : ""}`}
                     </td>
                     <td className="py-2 pl-2 text-right whitespace-nowrap font-bold tabular-nums">
                       <span className={o.excluded ? "line-through text-[#8a94ab]" : ""}>
@@ -270,6 +273,7 @@ export default function AdminRevenuePrintPage() {
                   </td>
                   <td className="py-2.5 px-2 text-right tabular-nums">
                     ৳{s.estimatedProfit.toLocaleString("en-IN")}
+                    {s.profitIncomplete && <span>*</span>}
                   </td>
                   <td className="py-2.5 pl-2 text-right tabular-nums">
                     ৳{s.totalSales.toLocaleString("en-IN")}
@@ -282,7 +286,7 @@ export default function AdminRevenuePrintPage() {
 
         {s.missingCostLines > 0 && (
           <p className="text-[11px] text-[#58627e] italic border-t border-[#e6ebf5] pt-3">
-            Note: {s.missingCostLines} sold item line{s.missingCostLines === 1 ? " had" : "s had"} unit cost set to 0 at checkout; estimated profit may be overstated until product unit costs are filled in.
+            *Profit is incomplete: {s.missingCostLines} sold item line{s.missingCostLines === 1 ? " has" : "s have"} unit cost set to 0 at checkout; estimated profit is overstated until product unit costs are entered.
           </p>
         )}
 

@@ -1,8 +1,9 @@
 import { requireAdmin } from "@/lib/auth";
-import type { OrderStatus, PaymentStatus } from "@/lib/cms-validation";
+import type { OrderStatus, PaymentStatus, ReturnStatus } from "@/lib/cms-validation";
 import { extractBusinessProfile, getDB, getStoreSettings, jsonError } from "@/lib/db";
 import {
   buildRevenueSummary,
+  isValidCustomDateBounds,
   resolveRevenueDateBounds,
   type RevenueOrderInput,
 } from "@/lib/revenue";
@@ -17,6 +18,7 @@ interface RawOrderRow {
   status: OrderStatus;
   payment_method: string;
   payment_status: PaymentStatus;
+  return_status: ReturnStatus;
   subtotal: number;
   delivery_fee: number;
   total: number;
@@ -36,11 +38,15 @@ export async function GET(req: Request) {
 
   try {
     const url = new URL(req.url);
-    const bounds = resolveRevenueDateBounds(
-      url.searchParams.get("range"),
-      url.searchParams.get("from"),
-      url.searchParams.get("to")
-    );
+    const rawRange = url.searchParams.get("range");
+    const rawFrom = url.searchParams.get("from");
+    const rawTo = url.searchParams.get("to");
+
+    if ((rawRange ?? "").trim().toLowerCase() === "custom" && !isValidCustomDateBounds(rawFrom, rawTo)) {
+      return jsonError("Please enter valid start and end dates (YYYY-MM-DD).", 400);
+    }
+
+    const bounds = resolveRevenueDateBounds(rawRange, rawFrom, rawTo);
 
     const db = await getDB();
     const conditions: string[] = [];
@@ -59,7 +65,7 @@ export async function GET(req: Request) {
     const [{ results: orderRows }, settings] = await Promise.all([
       db
         .prepare(
-          `SELECT id, order_no, invoice_no, customer_name, phone, area, status, payment_method, payment_status, subtotal, delivery_fee, total, created_at
+          `SELECT id, order_no, invoice_no, customer_name, phone, area, status, payment_method, payment_status, return_status, subtotal, delivery_fee, total, created_at
            FROM orders ${whereClause}
            ORDER BY created_at DESC, id DESC`
         )
@@ -106,6 +112,7 @@ export async function GET(req: Request) {
         status: o.status,
         paymentMethod: o.payment_method,
         paymentStatus: o.payment_status,
+        returnStatus: o.return_status ?? "none",
         subtotal: o.subtotal,
         deliveryFee: o.delivery_fee,
         total: o.total,

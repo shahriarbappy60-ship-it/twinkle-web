@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { SlidersHorizontal, X } from "lucide-react";
@@ -23,6 +23,13 @@ export function ShopClient() {
   const age = params.get("a") ?? "";
   const sort = params.get("s") || "";
   const q = params.get("q") || "";
+  const [searchDraft, setSearchDraft] = useState(q);
+
+  useEffect(() => {
+    setSearchDraft(q);
+  }, [q]);
+
+  const effectiveQ = filterOpen ? searchDraft : q;
 
   const updateParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params.toString());
@@ -35,7 +42,7 @@ export function ShopClient() {
   };
 
   const filtered = useMemo(() => {
-    const clean = q.trim().toLowerCase();
+    const clean = effectiveQ.trim().toLowerCase();
     let list = products.filter((p) => {
       if (cat && p.category !== cat) return false;
       if (age !== "") {
@@ -51,7 +58,7 @@ export function ShopClient() {
     if (sort === "low") list = [...list].sort((a, b) => a.price - b.price);
     if (sort === "high") list = [...list].sort((a, b) => b.price - a.price);
     return list;
-  }, [products, cat, age, sort, q]);
+  }, [products, cat, age, sort, effectiveQ]);
 
   const activeFilterCount = (age !== "" ? 1 : 0) + (sort ? 1 : 0) + (q ? 1 : 0);
 
@@ -231,8 +238,12 @@ export function ShopClient() {
                 <input
                   id="filter-search"
                   type="search"
-                  value={q}
-                  onChange={(e) => updateParams({ q: e.target.value })}
+                  value={searchDraft}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setSearchDraft(nextVal);
+                    updateParams({ q: nextVal });
+                  }}
                   placeholder="cotton, towel, bunny..."
                   className="mt-2 w-full h-11 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
                 />
@@ -303,7 +314,10 @@ export function ShopClient() {
               <div className="mt-auto flex gap-2">
                 <button
                   type="button"
-                  onClick={() => router.replace("/shop", { scroll: false })}
+                  onClick={() => {
+                    setSearchDraft("");
+                    router.replace("/shop", { scroll: false });
+                  }}
                   className="flex-1 h-12 rounded-full bg-soft text-sm font-semibold cursor-pointer"
                 >
                   Reset

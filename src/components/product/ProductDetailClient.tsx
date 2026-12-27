@@ -158,16 +158,18 @@ export function ProductDetailClient({
                     <button
                       key={sz}
                       type="button"
-                      onClick={() => setSize(sz)}
+                      disabled={szEmpty}
+                      onClick={() => {
+                        if (!szEmpty) setSize(sz);
+                      }}
                       aria-pressed={size === sz}
                       className={cn(
-                        "h-11 px-4 rounded-xl text-sm font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5",
-                        size === sz
-                          ? szEmpty
-                            ? "bg-err/10 text-err border-err"
-                            : "bg-brand-cta text-brand-cta-ink border-transparent"
-                          : "bg-surface border-line-strong text-ink hover:border-brand-cta",
-                        szEmpty && size !== sz && "opacity-60"
+                        "h-11 px-4 rounded-xl text-sm font-semibold border transition-colors inline-flex items-center gap-1.5",
+                        szEmpty
+                          ? "bg-soft/60 border-line text-mute/60 opacity-65 cursor-not-allowed"
+                          : size === sz
+                            ? "bg-brand-cta text-brand-cta-ink border-transparent cursor-pointer"
+                            : "bg-surface border-line-strong text-ink hover:border-brand-cta cursor-pointer"
                       )}
                     >
                       <span className={cn(szEmpty && "line-through")}>{sz}</span>

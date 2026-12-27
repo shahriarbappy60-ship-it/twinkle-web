@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Gift, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { RIBBONS } from "@/data/products";
@@ -11,6 +12,7 @@ import { useCatalogStore } from "@/store/useCatalogStore";
 import { Price } from "@/components/ui/price";
 
 export function BagDrawer() {
+  const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const drawerOpen = useTwinkleStore((s) => s.drawerOpen);
   const setDrawerOpen = useTwinkleStore((s) => s.setDrawerOpen);
@@ -28,6 +30,9 @@ export function BagDrawer() {
   const freeDeliveryMin = useCatalogStore((s) => s.settings.free_delivery_min);
 
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname, setDrawerOpen]);
 
   useEffect(() => {
     if (!drawerOpen) return;

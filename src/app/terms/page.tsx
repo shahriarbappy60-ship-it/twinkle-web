@@ -14,7 +14,7 @@ const SECTIONS = [
     title: "1. About Twinkle",
     body: [
       "Welcome to Twinkle (“Where Love Begins”). These Terms & Conditions govern your use of the Twinkle website and any order placed with us in Bangladesh.",
-      "Orders submitted through checkout are recorded with a unique order reference (TW-XXXXXX) and sequential invoice number (TW-INV-XXXXXX). Digital wallet and card gateways marked as demo do not charge real funds until live gateway activation.",
+      "Orders submitted through checkout are recorded with a unique order reference (TW-XXXXXX) and sequential invoice number (TW-INV-XXXXXX).",
     ],
   },
   {
@@ -32,7 +32,7 @@ const SECTIONS = [
     body: [
       "All prices are listed in Bangladeshi Taka (৳ / BDT) and include standard product cost unless delivery fees apply.",
       "Delivery is automatically free across Bangladesh on eligible orders of ৳3,000 or more. Below ৳3,000, delivery is ৳60 inside Dhaka and ৳120 outside Dhaka.",
-      "Supported payment options at launch include Cash on Delivery (COD) and verified digital payment gateways (such as bKash, Nagad, or bank cards). We reserve the right to correct clear pricing typos before confirming an order.",
+      "Currently, we accept Cash on Delivery (COD) across Bangladesh. We reserve the right to correct clear pricing typos before confirming an order.",
     ],
   },
   {

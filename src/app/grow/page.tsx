@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Lock } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Lock } from "lucide-react";
+import { CARE_TOPICS } from "@/data/care";
+import { CareIcon } from "@/components/care/CareIcon";
 import { STAGE_NOTES } from "@/data/content";
 import { AGES } from "@/lib/format";
 import { getAgeStage } from "@/lib/age";
@@ -102,6 +105,28 @@ export default function GrowPage() {
                 </strong>
                 {STAGE_NOTES[activeIdx]}
               </p>
+              <div className="mt-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-mute">
+                    Care guides for this stage
+                  </p>
+                  <Link href="/care" className="text-xs font-semibold text-brand-cta inline-flex items-center gap-1 hover:underline">
+                    All guides <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {CARE_TOPICS.map((topic) => (
+                    <Link
+                      key={topic.slug}
+                      href={`/care/${topic.slug}`}
+                      className="h-9 px-3 rounded-full bg-soft border border-line hover:border-brand-cta text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta" />
+                      {topic.shortTitle}
+                    </Link>
+                  ))}
+                </div>
+              </div>
             </>
           )}
 

@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { StorefrontChrome } from "@/components/layout/StorefrontChrome";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 const fredoka = Fredoka({
   subsets: ["latin"],
@@ -66,6 +67,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${fredoka.variable} ${jakarta.variable} ${bengali.variable} ${caveat.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen flex flex-col">
         <Providers>
           <StorefrontChrome>{children}</StorefrontChrome>

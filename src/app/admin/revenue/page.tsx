@@ -12,7 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { PaymentLogo, type PaymentMethod } from "@/components/ui/payment-badges";
+import { PaymentLogo } from "@/components/ui/payment-badges";
 import { Price } from "@/components/ui/price";
 import {
   formatRevenueCsv,
@@ -36,11 +36,11 @@ const RANGE_OPTIONS: { key: RevenueRangeKey; label: string }[] = [
   { key: "custom", label: "Custom" },
 ];
 
-function bucketToPaymentMethod(bucket: PaymentMethodBucket): PaymentMethod | null {
+function bucketToPaymentLabel(bucket: PaymentMethodBucket): string | null {
   if (bucket === "COD") return "Cash on delivery";
-  if (bucket === "bKash") return "bKash (demo)";
-  if (bucket === "Nagad") return "Nagad (demo)";
-  if (bucket === "Card") return "Card (demo)";
+  if (bucket === "bKash") return "bKash";
+  if (bucket === "Nagad") return "Nagad";
+  if (bucket === "Card") return "Card";
   return null;
 }
 
@@ -137,11 +137,17 @@ export default function AdminRevenuePage() {
       tone: "text-amber-600 dark:text-amber-400 bg-amber-500/12",
     },
     {
-      label: "Est. Profit",
-      value: s ? `৳${s.estimatedProfit.toLocaleString("en-IN")}` : "—",
-      hint: s ? `Cost: ৳${s.productCost.toLocaleString("en-IN")}` : "Excl. delivery",
-      icon: Wallet,
-      tone: "text-brand-cta bg-brand-soft",
+      label: s?.profitIncomplete ? "Est. Profit (incomplete)" : "Est. Profit",
+      value: s ? `৳${s.estimatedProfit.toLocaleString("en-IN")}${s.profitIncomplete ? "*" : ""}` : "—",
+      hint: s
+        ? s.profitIncomplete
+          ? `Missing cost on ${s.missingCostLines} line${s.missingCostLines === 1 ? "" : "s"}`
+          : `Cost: ৳${s.productCost.toLocaleString("en-IN")}`
+        : "Excl. delivery",
+      icon: s?.profitIncomplete ? AlertCircle : Wallet,
+      tone: s?.profitIncomplete
+        ? "text-amber-600 dark:text-amber-400 bg-amber-500/12"
+        : "text-brand-cta bg-brand-soft",
     },
   ];
 
@@ -286,7 +292,7 @@ export default function AdminRevenuePage() {
           ) : (
             <ul className="divide-y divide-line">
               {(data?.byPayment ?? []).map((row) => {
-                const pm = bucketToPaymentMethod(row.bucket);
+                const pm = bucketToPaymentLabel(row.bucket);
                 return (
                   <li key={row.bucket} className="py-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -341,8 +347,10 @@ export default function AdminRevenuePage() {
               <Price amount={s?.productCost ?? 0} className="font-semibold" />
             </div>
             <div className="flex justify-between gap-3 pt-2 border-t border-line">
-              <span className="font-bold">Estimated profit</span>
-              <Price amount={s?.estimatedProfit ?? 0} className="font-bold text-brand-cta" />
+              <span className="font-bold">
+                {s?.profitIncomplete ? "Estimated profit (incomplete)" : "Estimated profit"}
+              </span>
+              <Price amount={s?.estimatedProfit ?? 0} className={cn("font-bold", s?.profitIncomplete ? "text-amber-600 dark:text-amber-400" : "text-brand-cta")} />
             </div>
             <div className="pt-2 border-t border-line grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl bg-soft p-2">
@@ -420,7 +428,7 @@ export default function AdminRevenuePage() {
                                 : "bg-soft text-mute"
                           )}
                         >
-                          {o.excluded ? o.status : o.paymentStatus}
+                          {o.excluded ? o.exclusionReason ?? o.status : o.paymentStatus}
                         </span>
                       </div>
                     </div>
@@ -482,14 +490,16 @@ export default function AdminRevenuePage() {
                                 : "bg-soft text-mute"
                           )}
                         >
-                          {o.excluded ? o.status : o.paymentStatus}
+                          {o.excluded ? o.exclusionReason ?? o.status : o.paymentStatus}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-right text-xs text-mute whitespace-nowrap tabular-nums">
                         {o.excluded ? "—" : `৳${o.productCost.toLocaleString("en-IN")}`}
                       </td>
                       <td className="px-3 py-3 text-right text-xs font-semibold whitespace-nowrap tabular-nums">
-                        {o.excluded ? "—" : `৳${o.estProfit.toLocaleString("en-IN")}`}
+                        {o.excluded
+                          ? "—"
+                          : `৳${o.estProfit.toLocaleString("en-IN")}${o.profitIncomplete ? "*" : ""}`}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <Price

@@ -90,7 +90,7 @@ export default async function HomePage() {
               </span>
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                Free <Price amount={settings.free_delivery_min} />+
+                <span>Free <Price amount={settings.free_delivery_min} />+</span>
               </span>
             </div>
           </div>
@@ -171,21 +171,21 @@ export default async function HomePage() {
             Care
           </Link>
           <span className="w-px h-5 bg-line-strong shrink-0" aria-hidden="true" />
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0 pr-2">
             {CARE_TOPICS.map((topic) => (
               <Link
                 key={topic.slug}
                 href={`/care/${topic.slug}`}
-                className="h-9 px-3.5 rounded-full bg-surface border border-line hover:border-brand-cta hover:text-brand-cta text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                className="h-9 px-3 lg:px-3.5 rounded-full bg-surface border border-line hover:border-brand-cta hover:text-brand-cta text-[12.5px] lg:text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
               >
-                <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta" />
+                <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta shrink-0" />
                 {topic.shortTitle}
               </Link>
             ))}
           </div>
           <Link
             href="/care"
-            className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-brand-cta hover:underline shrink-0"
+            className="hidden sm:inline-flex items-center gap-1 pl-2 text-xs font-semibold text-brand-cta hover:underline shrink-0 whitespace-nowrap"
           >
             All <ArrowRight className="w-3.5 h-3.5" />
           </Link>
