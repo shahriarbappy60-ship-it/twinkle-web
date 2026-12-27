@@ -1,4 +1,4 @@
-import { Backpack, Droplets, Layers, Moon, Shirt, Sparkles } from "lucide-react";
+import { Backpack, Droplets, Layers, Moon, Shirt, Sparkles, Utensils } from "lucide-react";
 import type { CareIconName } from "@/data/care";
 
 export function CareIcon({
@@ -21,5 +21,7 @@ export function CareIcon({
       return <Sparkles className={className} strokeWidth={1.75} />;
     case "backpack":
       return <Backpack className={className} strokeWidth={1.75} />;
+    case "utensils":
+      return <Utensils className={className} strokeWidth={1.75} />;
   }
 }

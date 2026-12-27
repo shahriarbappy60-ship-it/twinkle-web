@@ -1,0 +1,8 @@
+# Static asset hardening for Cloudflare Workers ASSETS
+/products/*.svg
+  Content-Security-Policy: default-src 'none'; sandbox
+  X-Content-Type-Options: nosniff
+
+/payments/*.svg
+  Content-Security-Policy: default-src 'none'; sandbox
+  X-Content-Type-Options: nosniff

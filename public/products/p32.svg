@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <radialGradient id="glow" cx="35%" cy="22%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#E7ECF6" stop-opacity="0.45"/>
+    </radialGradient>
+    <filter id="sh" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#1F2A47" flood-opacity="0.11"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="#F0F3FB"/>
+  <rect width="400" height="400" fill="url(#glow)"/>
+  <ellipse cx="200" cy="324" rx="92" ry="12" fill="#1F2A47" opacity="0.08"/>
+  <g filter="url(#sh)" transform="translate(200,210)">
+    <path d="M-16 -96 C-16 -124 16 -124 16 -96 L22 -74 H-22 Z" fill="#F4EFE6"/>
+    <rect x="-34" y="-76" width="68" height="22" rx="9" fill="#677DB9"/>
+    <rect x="-46" y="-56" width="92" height="148" rx="30" fill="#FFFFFF" opacity="0.96"/>
+    <rect x="-40" y="6" width="80" height="80" rx="22" fill="#F8F4EA"/>
+    <line x1="-26" y1="-22" x2="-6" y2="-22" stroke="#8FA4DC" stroke-width="3" stroke-linecap="round"/>
+    <line x1="-26" y1="0" x2="-12" y2="0" stroke="#8FA4DC" stroke-width="3" stroke-linecap="round"/>
+    <line x1="-26" y1="22" x2="-6" y2="22" stroke="#8FA4DC" stroke-width="3" stroke-linecap="round"/>
+    <line x1="-26" y1="44" x2="-12" y2="44" stroke="#8FA4DC" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

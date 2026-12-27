@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Heart, Plus, X } from "lucide-react";
 import type { CatalogProduct } from "@/lib/catalog-utils";
-import { getInStockSizesCount, getTotalStock, getVariantStock } from "@/lib/catalog-utils";
+import {
+  getDiscountPercent,
+  getInStockSizesCount,
+  getTotalStock,
+  getVariantStock,
+} from "@/lib/catalog-utils";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { Price } from "@/components/ui/price";
@@ -19,6 +24,7 @@ export function ProductCard({
 }) {
   const [mounted, setMounted] = useState(false);
   const [pickingSize, setPickingSize] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
   const wish = useTwinkleStore((s) => s.wish);
   const toggleWish = useTwinkleStore((s) => s.toggleWish);
   const addToCart = useTwinkleStore((s) => s.addToCart);
@@ -26,6 +32,24 @@ export function ProductCard({
   const catalogProducts = useCatalogStore((s) => s.products);
 
   useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!pickingSize) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPickingSize(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
+        setPickingSize(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [pickingSize]);
 
   const liveProduct = catalogLoaded
     ? catalogProducts.find((p) => p.id === product.id) ?? product
@@ -37,6 +61,9 @@ export function ProductCard({
   const outOfStock = totalStock <= 0;
   const multiSize = liveProduct.sizes.length > 1;
   const inStockSizes = multiSize ? getInStockSizesCount(liveProduct) : 0;
+  const discountPct = !outOfStock
+    ? getDiscountPercent(liveProduct.price, liveProduct.compareAtPrice, liveProduct.isBms)
+    : null;
 
   const handleQuickAdd = () => {
     if (outOfStock) return;
@@ -49,7 +76,7 @@ export function ProductCard({
   };
 
   return (
-    <article className="group relative flex flex-col">
+    <article ref={cardRef} className="group relative flex flex-col">
       <div className="relative aspect-[4/4.2] w-full rounded-3xl overflow-hidden bg-soft border border-line transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-md)]">
         <Link
           href={href}
@@ -60,6 +87,12 @@ export function ProductCard({
             src={liveProduct.image}
             alt={liveProduct.name}
             loading={eager ? "eager" : "lazy"}
+            onError={(e) => {
+              const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+              if (e.currentTarget.src !== fallback) {
+                e.currentTarget.src = "/brand/twinkle-mark.png";
+              }
+            }}
             className={cn(
               "w-full h-full object-cover art-img transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]",
               outOfStock && "opacity-60"
@@ -68,8 +101,12 @@ export function ProductCard({
         </Link>
 
         {outOfStock ? (
-          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-ink/80 text-white text-[10.5px] font-bold uppercase tracking-wide">
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#0e1220]/85 text-white text-[10.5px] font-bold uppercase tracking-wide">
             Sold out
+          </span>
+        ) : discountPct ? (
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-blush-soft text-blush-ink text-[10.5px] font-bold uppercase tracking-wide">
+            -{discountPct}%
           </span>
         ) : multiSize && inStockSizes < liveProduct.sizes.length ? (
           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-surface/90 border border-line text-ink text-[10.5px] font-semibold">
@@ -100,7 +137,7 @@ export function ProductCard({
         </button>
 
         {pickingSize && multiSize && (
-          <div className="absolute inset-x-2 bottom-2 rounded-2xl bg-surface/95 backdrop-blur-md border border-line-strong p-2.5 shadow-[var(--shadow-md)] z-10">
+          <div className="absolute inset-x-2 bottom-2 max-h-[calc(100%-16px)] overflow-y-auto rounded-2xl bg-surface/95 backdrop-blur-md border border-line-strong p-2.5 shadow-[var(--shadow-md)] z-10">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-mute">
                 Pick a size
@@ -123,6 +160,7 @@ export function ProductCard({
                     key={sz}
                     type="button"
                     disabled={empty}
+                    aria-label={empty ? `${sz} sold out` : `Select size ${sz}`}
                     onClick={() => {
                       const ok = addToCart(liveProduct.id, sz, false, liveProduct);
                       if (ok) setPickingSize(false);
@@ -135,7 +173,6 @@ export function ProductCard({
                     )}
                   >
                     {sz}
-                    {empty ? " · Sold out" : ""}
                   </button>
                 );
               })}
@@ -152,7 +189,20 @@ export function ProductCard({
           >
             {liveProduct.name}
           </Link>
-          <Price amount={liveProduct.price} className="mt-1 text-[14.5px] font-bold text-ink" />
+          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+            <Price amount={liveProduct.price} className="text-[14.5px] font-bold text-ink" />
+            {!liveProduct.isBms &&
+              liveProduct.compareAtPrice &&
+              liveProduct.compareAtPrice > liveProduct.price && (
+                <Price
+                  amount={liveProduct.compareAtPrice}
+                  className="text-xs text-mute line-through"
+                />
+              )}
+            {liveProduct.netWeight && (
+              <span className="text-[11px] font-medium text-mute">{liveProduct.netWeight}</span>
+            )}
+          </div>
         </div>
 
         <button
@@ -167,7 +217,7 @@ export function ProductCard({
                 ? `Pick size for ${liveProduct.name}`
                 : `Add ${liveProduct.name} to bag`
           }
-          className="w-10 h-10 -mr-0.5 rounded-full shrink-0 bg-surface border border-line-strong text-ink hover:bg-brand-cta hover:text-brand-cta-ink hover:border-transparent grid place-items-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          className="w-11 h-11 -mr-1 rounded-full shrink-0 bg-surface border border-line-strong text-ink hover:bg-brand-cta hover:text-brand-cta-ink hover:border-transparent grid place-items-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Plus className="w-4 h-4" strokeWidth={2.2} />
         </button>

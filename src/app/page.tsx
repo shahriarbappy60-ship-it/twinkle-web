@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, Gift, RefreshCw, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Gift, RefreshCw, ShieldCheck, Truck } from "lucide-react";
 import { CATEGORIES } from "@/data/products";
 import { CARE_TOPICS } from "@/data/care";
 import { CareIcon } from "@/components/care/CareIcon";
@@ -8,6 +8,7 @@ import { ProductGrid } from "@/components/shop/ProductGrid";
 import { DaisyMark, FootprintMark } from "@/components/ui/brand-marks";
 import { Price } from "@/components/ui/price";
 import { JsonLd } from "@/components/ui/JsonLd";
+import { isGiftBoxEligible } from "@/lib/catalog-utils";
 import { loadLivePublicCatalog } from "@/lib/db";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
 import { AGE_SUBS, AGES } from "@/lib/format";
@@ -19,13 +20,26 @@ export default async function HomePage() {
   const liveProducts = catalog.products;
   const settings = catalog.settings;
 
-  const favorites = liveProducts.filter((p) => p.featured).slice(0, 4);
-  const floatItem = liveProducts.find((p) => p.id === 1) ?? favorites[0];
-  const giftStack = [
-    liveProducts.find((p) => p.id === 9),
-    liveProducts.find((p) => p.id === 1),
-    liveProducts.find((p) => p.id === 10),
-  ].filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const promotableProducts = liveProducts.filter((p) => !p.isBms);
+  const favorites = promotableProducts.filter((p) => p.featured).slice(0, 4);
+  const floatItem =
+    favorites[0] ?? promotableProducts.find((p) => p.id === 1) ?? promotableProducts[0];
+
+  const giftStackCandidates: typeof liveProducts = [];
+  for (const p of [...favorites, ...promotableProducts]) {
+    if (giftStackCandidates.length >= 3) break;
+    if (isGiftBoxEligible(p) && !giftStackCandidates.some((x) => x.id === p.id)) {
+      giftStackCandidates.push(p);
+    }
+  }
+  const giftStack = giftStackCandidates;
+
+  const liveCategoryCovers = new Map<string, string>();
+  for (const p of liveProducts) {
+    if (!liveCategoryCovers.has(p.category) && p.image) {
+      liveCategoryCovers.set(p.category, p.image);
+    }
+  }
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 md:px-6 pb-8">
@@ -77,21 +91,6 @@ export default async function HomePage() {
                 <Gift className="w-4 h-4 text-brand-cta shrink-0" />
                 Gift box
               </Link>
-            </div>
-
-            <div className="mt-4 md:mt-6 flex items-center justify-center md:justify-start flex-wrap gap-x-3.5 md:gap-x-5 gap-y-1.5 text-[11.5px] md:text-[13px] font-medium text-ink-soft">
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                Cotton-first
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                COD
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-ok" strokeWidth={2.5} />
-                Free <Price amount={settings.free_delivery_min} />+
-              </span>
             </div>
           </div>
 
@@ -171,21 +170,21 @@ export default async function HomePage() {
             Care
           </Link>
           <span className="w-px h-5 bg-line-strong shrink-0" aria-hidden="true" />
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0 pr-2">
             {CARE_TOPICS.map((topic) => (
               <Link
                 key={topic.slug}
                 href={`/care/${topic.slug}`}
-                className="h-9 px-3.5 rounded-full bg-surface border border-line hover:border-brand-cta hover:text-brand-cta text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                className="h-9 px-3 lg:px-3.5 rounded-full bg-surface border border-line hover:border-brand-cta hover:text-brand-cta text-[12.5px] lg:text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
               >
-                <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta" />
+                <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta shrink-0" />
                 {topic.shortTitle}
               </Link>
             ))}
           </div>
           <Link
             href="/care"
-            className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-brand-cta hover:underline shrink-0"
+            className="hidden sm:inline-flex items-center gap-1 pl-2 text-xs font-semibold text-brand-cta hover:underline shrink-0 whitespace-nowrap"
           >
             All <ArrowRight className="w-3.5 h-3.5" />
           </Link>
@@ -215,7 +214,7 @@ export default async function HomePage() {
             >
               <div className="aspect-[4/4.3] rounded-[999px_999px_18px_18px] overflow-hidden bg-soft border border-line transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-sm)]">
                 <img
-                  src={cat.cover}
+                  src={liveCategoryCovers.get(cat.name) ?? cat.cover}
                   alt={cat.name}
                   loading="lazy"
                   className="w-full h-full object-cover art-img transition-transform duration-500 group-hover:scale-105"
@@ -236,10 +235,10 @@ export default async function HomePage() {
             Favorites
           </h2>
           <Link
-            href="/shop?a=0"
+            href="/shop"
             className="text-sm font-semibold text-brand-cta inline-flex items-center gap-1 hover:underline"
           >
-            Newborn <ArrowRight className="w-3.5 h-3.5" />
+            All <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
         {!catalog.ok ? (
@@ -293,25 +292,44 @@ export default async function HomePage() {
         </div>
 
         <div className="min-w-0 flex items-center justify-center pt-1 pb-2 md:py-2">
-          {giftStack.map((p, idx) => (
-            <div
-              key={p.id}
-              className={`shrink-0 w-[90px] sm:w-[116px] md:w-[128px] p-1.5 pb-3.5 rounded-2xl bg-surface border border-line shadow-[var(--shadow-md)] transition-transform ${
-                idx === 0
-                  ? "-rotate-6 -mr-2 sm:-mr-3"
-                  : idx === 1
-                  ? "z-10 -translate-y-2 rotate-1 scale-105"
-                  : "rotate-6 -ml-2 sm:-ml-3"
-              }`}
-            >
-              <img
-                src={p.image}
-                alt={p.name}
-                loading="lazy"
-                className="w-full aspect-square rounded-xl object-cover bg-soft art-img"
-              />
-            </div>
-          ))}
+          {giftStack.length > 0 ? (
+            giftStack.map((p, idx) => (
+              <div
+                key={p.id}
+                className={`shrink-0 w-[90px] sm:w-[116px] md:w-[128px] p-1.5 pb-3.5 rounded-2xl bg-surface border border-line shadow-[var(--shadow-md)] transition-transform ${
+                  idx === 0
+                    ? "-rotate-6 -mr-2 sm:-mr-3"
+                    : idx === 1
+                    ? "z-10 -translate-y-2 rotate-1 scale-105"
+                    : "rotate-6 -ml-2 sm:-ml-3"
+                }`}
+              >
+                <img
+                  src={p.image}
+                  alt={p.name}
+                  loading="lazy"
+                  className="w-full aspect-square rounded-xl object-cover bg-soft art-img"
+                />
+              </div>
+            ))
+          ) : (
+            [0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className={`shrink-0 w-[90px] sm:w-[116px] md:w-[128px] p-1.5 pb-3.5 rounded-2xl bg-surface border border-line shadow-[var(--shadow-md)] ${
+                  idx === 0
+                    ? "-rotate-6 -mr-2 sm:-mr-3"
+                    : idx === 1
+                    ? "z-10 -translate-y-2 rotate-1 scale-105"
+                    : "rotate-6 -ml-2 sm:-ml-3"
+                }`}
+              >
+                <div className="w-full aspect-square rounded-xl bg-soft grid place-items-center text-brand-cta">
+                  <Gift className="w-7 h-7 opacity-65" />
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </section>
 
@@ -323,7 +341,13 @@ export default async function HomePage() {
           </span>
           <div className="text-sm">
             <p className="font-semibold">
-              Free from <Price amount={settings.free_delivery_min} />
+              {settings.free_delivery_min <= 0 ? (
+                "Free delivery"
+              ) : (
+                <>
+                  Free from <Price amount={settings.free_delivery_min} />
+                </>
+              )}
             </p>
             <p className="text-xs text-mute">
               ৳{settings.delivery_fee_in} Dhaka · ৳{settings.delivery_fee_out} outside

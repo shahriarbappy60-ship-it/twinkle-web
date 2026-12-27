@@ -13,7 +13,12 @@ export async function GET(
 ) {
   try {
     const { slug } = await context.params;
-    const clean = decodeURIComponent(slug).trim().toLowerCase();
+    let clean = "";
+    try {
+      clean = decodeURIComponent(slug).trim().toLowerCase();
+    } catch {
+      return jsonError("Invalid product slug", 400);
+    }
     if (!clean) return jsonError("Missing product slug", 400);
 
     const db = await getDB();
@@ -30,7 +35,7 @@ export async function GET(
       { product: mapPublicProductRow(row, variantsMap.get(row.id) ?? []) },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+          "Cache-Control": "no-store",
         },
       }
     );

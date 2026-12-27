@@ -1,6 +1,7 @@
-import { requireAdmin } from "@/lib/auth";
+import { assertSameOrigin, requireAdmin } from "@/lib/auth";
 import { productInputSchema, slugifyProduct } from "@/lib/cms-validation";
 import {
+  buildSafeSqlLikePattern,
   fetchAdminVariantsByProductIds,
   getDB,
   jsonError,
@@ -28,10 +29,10 @@ export async function GET(req: Request) {
     }
     if (status === "active") where.push("active = 1");
     if (status === "draft") where.push("active = 0");
-    if (status === "low") where.push("stock <= 5");
+    if (status === "low") where.push("active = 1 AND stock <= 5");
     if (q) {
-      where.push("(LOWER(name) LIKE ? OR LOWER(slug) LIKE ? OR LOWER(material) LIKE ?)");
-      const like = `%${q}%`;
+      where.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\' OR LOWER(material) LIKE ? ESCAPE '\\')");
+      const like = buildSafeSqlLikePattern(q);
       binds.push(like, like, like);
     }
 
@@ -54,6 +55,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const originErr = assertSameOrigin(req);
+  if (originErr) return originErr;
   const authErr = await requireAdmin();
   if (authErr) return authErr;
 
@@ -102,6 +105,9 @@ export async function POST(req: Request) {
 
     const sizesForJson = normalizedVariants.map((v) => v.size).filter(Boolean);
     const totalStock = normalizedVariants.reduce((sum, v) => sum + v.stock, 0);
+    const isBms = Boolean(data.isBms);
+    const effectiveCompareAtPrice = isBms ? null : (data.compareAtPrice ?? null);
+    const effectiveFeatured = isBms ? 0 : (data.featured ? 1 : 0);
 
     const statements: D1PreparedStatement[] = [
       db
@@ -109,15 +115,16 @@ export async function POST(req: Request) {
           `INSERT INTO products (
             slug, name, category, price, compare_at_price, cost_price, stock,
             min_age, max_age, material, sizes_json, description,
-            image_url, gallery_json, featured, active, sort_order
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            image_url, gallery_json, net_weight, expiry_date, is_bms,
+            featured, active, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           slug,
           data.name,
           data.category,
           data.price,
-          data.compareAtPrice ?? null,
+          effectiveCompareAtPrice,
           data.costPrice ?? 0,
           totalStock,
           data.minAge,
@@ -127,7 +134,10 @@ export async function POST(req: Request) {
           data.description,
           data.image,
           JSON.stringify(data.gallery ?? []),
-          data.featured ? 1 : 0,
+          data.netWeight ?? "",
+          data.expiryDate ?? null,
+          isBms ? 1 : 0,
+          effectiveFeatured,
           data.active ? 1 : 0,
           data.sortOrder ?? 100
         ),
@@ -156,6 +166,10 @@ export async function POST(req: Request) {
       { status: 201, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    if (msg.includes("unique") && msg.includes("slug")) {
+      return jsonError("A product with this slug already exists.", 409);
+    }
     console.error("POST /api/admin/products failed:", err);
     return jsonError("Could not create product", 500);
   }

@@ -3,6 +3,7 @@ export type CareSlug =
   | "bath"
   | "diapering"
   | "dressing"
+  | "feeding"
   | "play"
   | "outings";
 
@@ -12,7 +13,8 @@ export type CareIconName =
   | "layers"
   | "shirt"
   | "sparkles"
-  | "backpack";
+  | "backpack"
+  | "utensils";
 
 export type AgeFilterId = "all" | "0" | "1" | "2" | "3" | "5";
 
@@ -37,6 +39,8 @@ export interface CareTopic {
   callDoctor: string;
   /** Real product IDs from src/data/products.ts */
   productIds: number[];
+  /** Optional slug list so existing databases with shifted IDs still match the exact intended products */
+  productSlugs?: string[];
   /** Core starter IDs for 1-tap "Add basics" */
   starterIds: number[];
 }
@@ -89,14 +93,15 @@ export const CARE_TOPICS: CareTopic[] = [
     doList: [
       "Share the same room on a separate firm surface for at least 6 months",
       "Check chest or neck warmth instead of cool hands or feet",
-      "Offer a clean pacifier at bedtime if your baby takes one",
+      "If offering a pacifier, wait until breastfeeding is well established (around 3–4 weeks)",
     ],
     avoidList: [
       "Loose blankets, pillows, crib bumpers, or plush toys under 12 months",
       "Swaddling once baby starts attempting to roll over",
+      "Any smoking or secondhand smoke near baby’s sleep environment",
       "Sleeping on soft sofas, cushions, or tilted rockers",
     ],
-    callDoctor: "Reach out promptly for noisy/labored breathing, fever in a baby under 3 months, or unusual drowsiness.",
+    callDoctor: "Reach out promptly for noisy/labored breathing, fever (38°C / 100.4°F or higher) in a baby under 3 months, or unusual drowsiness.",
     productIds: [22, 12, 13],
     starterIds: [22, 13],
   },
@@ -117,17 +122,17 @@ export const CARE_TOPICS: CareTopic[] = [
     },
     steps: [
       {
+        title: "Sponge bath first until cord heals",
+        detail: "Delay the first full bath at least 24 hours after birth. Until the umbilical cord stump falls off (1–3 weeks), use gentle warm damp cloth wipes only and keep the stump clean and dry.",
+      },
+      {
         title: "Gather everything before starting",
         detail: "Place hooded towel, fresh diaper, washcloths, and cotton outfit within arm’s reach so you never step away.",
       },
       {
         title: "Test water with wrist or elbow",
-        detail: "Water should feel neutral warm—never hot. Fill only a couple of inches for newborns.",
+        detail: "Fill only ~5 cm (2 inches) of water. It should feel neutrally warm on your inner wrist—never hot.",
         tip: "Swirl water evenly before testing to avoid warm pockets.",
-      },
-      {
-        title: "Sponge bath first (newborns)",
-        detail: "Until the umbilical cord heals and falls off, wipe softly with a warm damp muslin cloth and keep the stump dry.",
       },
       {
         title: "Wash top to bottom",
@@ -226,9 +231,9 @@ export const CARE_TOPICS: CareTopic[] = [
         detail: "Age tags are only rough guides. When between sizes, pick the roomier option so seams never pinch.",
       },
       {
-        title: "Dress for Bangladesh weather",
-        detail: "In humid heat, one airy cotton romper is enough. Add a light knit cardigan when moving into AC.",
-        tip: "Skip thick knitted caps indoors unless the room feels genuinely cool.",
+        title: "Dress for Bangladesh heat & AC",
+        detail: "In humid heat, a single airy cotton layer is enough. When moving into an AC room (aim for comfortable 20–24°C), add a light cotton cardigan or breathable layer.",
+        tip: "Always remove knit caps indoors and during sleep so heat escapes safely.",
       },
       {
         title: "Check neck or chest warmth",
@@ -258,6 +263,60 @@ export const CARE_TOPICS: CareTopic[] = [
     starterIds: [1, 26],
   },
   {
+    slug: "feeding",
+    title: "Feeding & Solids",
+    shortTitle: "Feeding",
+    subtitle: "Milk first for 6 months, then soft first tastes.",
+    icon: "utensils",
+    readTime: "3 min",
+    quickFacts: ["Breast milk 0–6 m", "Solids at 6 m+", "No honey < 12 m"],
+    ageNotes: {
+      "0": "WHO and Bangladesh IYCF guidelines recommend exclusive breastfeeding on demand—no water, honey, or pre-lacteal feeds needed.",
+      "1": "Continue exclusive breast milk (or prescribed infant feeding) with responsive, unhurried feeding cues.",
+      "2": "Around 6 months (when sitting with support), start single-grain iron-rich soft foods alongside breast milk.",
+      "3": "Offer varied family foods chopped soft in small portions, plus clean safe drinking water in an open or straw cup.",
+      "5": "Build calm shared mealtime habits with colorful fruits, grains, lentils, and zero choking hazards.",
+    },
+    steps: [
+      {
+        title: "Exclusive milk first 6 months",
+        detail: "For the first six months, breast milk provides complete hydration and nutrition—even in hot Bangladesh weather.",
+      },
+      {
+        title: "Watch readiness around 6 months",
+        detail: "Start smooth iron-fortified rice/oat cereals and soft vegetable or fruit purees once baby holds their head steady and sits with support.",
+        tip: "Introduce one simple texture at a time while continuing breast milk.",
+      },
+      {
+        title: "Practice self-feeding safely",
+        detail: "Seat baby upright in a supported seat and use soft silicone spoons and suction bowls once solids begin.",
+      },
+      {
+        title: "Keep water and utensils super clean",
+        detail: "Wash bowls, spoons, and cups promptly in warm soapy water, rinse thoroughly, and air-dry cleanly.",
+      },
+    ],
+    doList: [
+      "Follow WHO guidance: exclusive breastfeeding for 6 months, continuing with solids up to 2 years or beyond",
+      "Check expiry dates on all complementary cereals and purees before every feed",
+      "Always sit children upright and supervise while eating",
+    ],
+    avoidList: [
+      "Any honey, jaggery, added sugar, or cow’s milk as a main drink before 12 months",
+      "Whole grapes, nuts, raw carrot chunks, or popcorn before age 4 (choking risk)",
+      "Reheating leftover prepared baby cereal or keeping opened puree unrefrigerated",
+    ],
+    callDoctor: "Consult your pediatrician promptly if a baby refuses feeds, shows poor weight gain, has fewer wet diapers, or shows signs of food allergy.",
+    productIds: [29, 30, 33, 25],
+    productSlugs: [
+      "organic-rice-oat-cereal",
+      "apple-mango-puree-jar",
+      "silicone-suction-bowl-spoon",
+      "ribbed-cotton-cardigan",
+    ],
+    starterIds: [29, 33],
+  },
+  {
     slug: "play",
     title: "Tummy Time & Play",
     shortTitle: "Play",
@@ -275,7 +334,7 @@ export const CARE_TOPICS: CareTopic[] = [
     steps: [
       {
         title: "Pick a calm awake window",
-        detail: "Try tummy time after a diaper change or short nap—avoid pressing right after a big feed.",
+        detail: "Try tummy time after a diaper change or short nap—wait at least 20–30 minutes after a feed so baby stays comfortable.",
       },
       {
         title: "Start small on a firm surface",
@@ -300,7 +359,7 @@ export const CARE_TOPICS: CareTopic[] = [
       "Wipe cloth and wooden toys clean after messy play",
     ],
     avoidList: [
-      "Tummy time while baby is asleep",
+      "Putting baby down for sleep on their tummy",
       "Small detachable pieces, cords, magnets, or button batteries",
       "Overstimulating noisy screens in place of real touch",
     ],
@@ -339,8 +398,8 @@ export const CARE_TOPICS: CareTopic[] = [
         tip: "Drape only half the canopy in Dhaka heat to prevent trapped warmth.",
       },
       {
-        title: "Double-check harness and hips",
-        detail: "Fasten the 5-point stroller harness cleanly, or verify baby’s face is visible and kissable in a carrier.",
+        title: "Double-check harness and airway posture",
+        detail: "Fasten the 5-point harness snugly, and in carriers or seats keep baby upright with their chin off their chest and face clearly visible.",
       },
       {
         title: "Refresh hands after public stops",
@@ -348,12 +407,12 @@ export const CARE_TOPICS: CareTopic[] = [
       },
     ],
     doList: [
-      "Keep baby’s face uncovered and clearly visible at all times",
+      "Keep baby’s face uncovered and chin off their chest for clear breathing",
       "Store soiled clothes in a separate pocket from clean cottons",
       "Avoid midday peak heat for newborn walks when possible",
     ],
     avoidList: [
-      "Covering a stroller completely with a thick blanket or plastic sheet",
+      "Covering a stroller with thick fabric, blankets, or plastic sheets that trap dangerous heat",
       "Hanging heavy shopping bags on the stroller handle (tip hazard)",
       "Leaving a baby inside a parked car even briefly",
     ],

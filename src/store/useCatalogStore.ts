@@ -50,14 +50,18 @@ interface CatalogState {
 }
 
 let inFlight: Promise<void> | null = null;
+let requestSeq = 0;
 
 async function fetchCatalog(
-  set: (partial: Partial<CatalogState>) => void
+  set: (partial: Partial<CatalogState>) => void,
+  forceRefresh = false
 ): Promise<void> {
-  if (inFlight) return inFlight;
+  if (inFlight && !forceRefresh) return inFlight;
+  const seq = ++requestSeq;
   set({ loading: true, error: null });
-  inFlight = fetch("/api/products", { cache: "no-store" })
+  const pending = fetch("/api/products", { cache: "no-store" })
     .then(async (res) => {
+      if (seq !== requestSeq) return;
       if (!res.ok) {
         set({ error: "Could not load live prices and stock." });
         return;
@@ -66,6 +70,7 @@ async function fetchCatalog(
         products?: CatalogProduct[];
         settings?: LiveSettings;
       };
+      if (seq !== requestSeq) return;
       if (!Array.isArray(data.products)) {
         set({ error: "Live catalog returned an unexpected format." });
         return;
@@ -78,13 +83,18 @@ async function fetchCatalog(
       });
     })
     .catch(() => {
-      set({ error: "Could not load live prices and stock." });
+      if (seq === requestSeq) {
+        set({ error: "Could not load live prices and stock." });
+      }
     })
     .finally(() => {
-      set({ loading: false });
-      inFlight = null;
+      if (seq === requestSeq) {
+        set({ loading: false });
+        inFlight = null;
+      }
     });
-  return inFlight;
+  inFlight = pending;
+  return pending;
 }
 
 export const useCatalogStore = create<CatalogState>((set, get) => ({
@@ -96,13 +106,15 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
 
   hydrate: async () => {
     if (get().loaded || inFlight) return inFlight ?? undefined;
-    return fetchCatalog(set);
+    return fetchCatalog(set, false);
   },
 
-  refresh: async () => fetchCatalog(set),
+  refresh: async () => fetchCatalog(set, true),
 
   seedFromServer: (products, settings) => {
-    if (get().loaded) return;
+    // Advance sequence so stale older fetches cannot overwrite fresh force-dynamic SSR props
+    requestSeq += 1;
+    inFlight = null;
     set({
       products,
       settings: settings ?? get().settings,

@@ -33,7 +33,7 @@ export default function SavedPage() {
           ? "Loading saved items..."
           : error && !loaded
             ? "Live catalog unavailable"
-            : `${items.length} items`}
+            : `${items.length} ${items.length === 1 ? "item" : "items"}`}
       </p>
 
       {mounted && !loaded && error ? (

@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Heart } from "lucide-react";
 import type { CatalogProduct } from "@/lib/catalog-utils";
-import { getTotalStock, getVariantStock } from "@/lib/catalog-utils";
+import {
+  getProductCareText,
+  getTotalStock,
+  getVariantStock,
+} from "@/lib/catalog-utils";
 import type { StoreSettings } from "@/lib/db";
 import { ageRangeLabel } from "@/lib/format";
 import { useCatalogStore } from "@/store/useCatalogStore";
@@ -40,6 +44,7 @@ export function ProductDetailClient({
   const wish = useTwinkleStore((s) => s.wish);
   const toggleWish = useTwinkleStore((s) => s.toggleWish);
   const addToCart = useTwinkleStore((s) => s.addToCart);
+  const showToast = useTwinkleStore((s) => s.showToast);
 
   useEffect(() => setMounted(true), []);
 
@@ -64,7 +69,28 @@ export function ProductDetailClient({
     ? totalStock
     : getVariantStock(liveProduct, liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size);
   const selectedSoldOut = !requiresSizeChoice && selectedStock <= 0;
-  const cannotAdd = requiresSizeChoice || selectedSoldOut || totalStock <= 0;
+  const actionDisabled = totalStock <= 0 || selectedSoldOut;
+  const isBottleOrTeat = /bottle|nipple|teat|feeder/i.test(
+    `${liveProduct.name} ${liveProduct.slug}`
+  );
+
+  const handleAddAction = () => {
+    if (actionDisabled) return;
+    if (requiresSizeChoice) {
+      document.getElementById("size-picker")?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      showToast({ message: "Pick a size" });
+      return;
+    }
+    addToCart(
+      liveProduct.id,
+      liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size,
+      true,
+      liveProduct
+    );
+  };
 
   const images = [
     liveProduct.image,
@@ -79,27 +105,45 @@ export function ProductDetailClient({
             <img
               src={activeImage}
               alt={liveProduct.name}
+              onError={(e) => {
+                const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                if (e.currentTarget.src !== fallback) {
+                  e.currentTarget.src = "/brand/twinkle-mark.png";
+                }
+              }}
               className={cn("w-full h-full object-cover art-img", totalStock <= 0 && "opacity-70")}
             />
             {totalStock <= 0 && (
-              <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-ink/85 text-white text-xs font-bold uppercase tracking-wide">
+              <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-[#0e1220]/85 text-white text-xs font-bold uppercase tracking-wide">
                 Sold out
               </span>
             )}
           </div>
           {images.length > 1 && (
-            <div className="flex gap-2.5 overflow-x-auto pb-1">
-              {images.map((src) => (
+            <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+              {images.map((src, idx) => (
                 <button
                   key={src}
                   type="button"
                   onClick={() => setActiveImage(src)}
+                  aria-label={`View image ${idx + 1} of ${images.length}`}
+                  aria-pressed={activeImage === src}
                   className={cn(
                     "w-16 h-16 rounded-2xl overflow-hidden bg-soft border shrink-0 cursor-pointer",
                     activeImage === src ? "border-brand-cta ring-2 ring-brand-cta/30" : "border-line"
                   )}
                 >
-                  <img src={src} alt="" className="w-full h-full object-cover art-img" />
+                  <img
+                    src={src}
+                    alt=""
+                    onError={(e) => {
+                      const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                      if (e.currentTarget.src !== fallback) {
+                        e.currentTarget.src = "/brand/twinkle-mark.png";
+                      }
+                    }}
+                    className="w-full h-full object-cover art-img"
+                  />
                 </button>
               ))}
             </div>
@@ -110,27 +154,56 @@ export function ProductDetailClient({
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.08em] text-brand-cta">
               {liveProduct.category} &middot; {ageRangeLabel(liveProduct.minAge, liveProduct.maxAge)}
+              {liveProduct.netWeight ? ` · ${liveProduct.netWeight}` : ""}
             </p>
             <h1 className="mt-2 font-display font-semibold text-3xl md:text-4xl leading-tight">
               {liveProduct.name}
             </h1>
             <div className="mt-3 flex items-baseline gap-2.5">
               <Price amount={liveProduct.price} className="text-2xl font-bold text-ink" />
-              {liveProduct.compareAtPrice && liveProduct.compareAtPrice > liveProduct.price && (
-                <Price
-                  amount={liveProduct.compareAtPrice}
-                  className="text-base text-mute line-through"
-                />
-              )}
+              {!liveProduct.isBms &&
+                liveProduct.compareAtPrice &&
+                liveProduct.compareAtPrice > liveProduct.price && (
+                  <Price
+                    amount={liveProduct.compareAtPrice}
+                    className="text-base text-mute line-through"
+                  />
+                )}
             </div>
+            {(liveProduct.expiryDate || liveProduct.isBms) && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-mute">
+                {liveProduct.expiryDate && (
+                  <span className="px-2.5 py-1 rounded-full bg-soft border border-line font-medium tabular-nums">
+                    Best before: {liveProduct.expiryDate}
+                  </span>
+                )}
+                {liveProduct.isBms && (
+                  <span className="px-2.5 py-1 rounded-full bg-soft border border-line font-medium">
+                    BMS Act 2013 regulated — no promotional discounts.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
+
+          {liveProduct.isBms && (
+            <div className="rounded-2xl bg-soft border border-line p-3.5 text-xs text-ink-soft leading-relaxed">
+              <p className="font-semibold text-ink mb-1">Important Infant Feeding Notice</p>
+              <p>
+                Breast milk is best for your baby.{" "}
+                {isBottleOrTeat
+                  ? "Feeding bottles and teats should only be used on the advice of a qualified health professional, as cup or spoon feeding is safer for infant hygiene and breastfeeding."
+                  : "Infant milk formula should only be used when necessary and on the advice of a qualified health professional."}
+              </p>
+            </div>
+          )}
 
           <p className="text-[15.5px] leading-relaxed text-ink-soft max-w-[46ch]">
             {liveProduct.description}
           </p>
 
           {liveProduct.sizes.length > 0 && (
-            <div>
+            <div id="size-picker">
               <div className="flex items-center justify-between mb-2.5">
                 <p className="text-xs font-bold uppercase tracking-wider text-mute">
                   Size
@@ -158,16 +231,18 @@ export function ProductDetailClient({
                     <button
                       key={sz}
                       type="button"
-                      onClick={() => setSize(sz)}
+                      disabled={szEmpty}
+                      onClick={() => {
+                        if (!szEmpty) setSize(sz);
+                      }}
                       aria-pressed={size === sz}
                       className={cn(
-                        "h-11 px-4 rounded-xl text-sm font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5",
-                        size === sz
-                          ? szEmpty
-                            ? "bg-err/10 text-err border-err"
-                            : "bg-brand-cta text-brand-cta-ink border-transparent"
-                          : "bg-surface border-line-strong text-ink hover:border-brand-cta",
-                        szEmpty && size !== sz && "opacity-60"
+                        "h-11 px-4 rounded-xl text-sm font-semibold border transition-colors inline-flex items-center gap-1.5",
+                        szEmpty
+                          ? "bg-soft/60 border-line text-mute/60 opacity-65 cursor-not-allowed"
+                          : size === sz
+                            ? "bg-brand-cta text-brand-cta-ink border-transparent cursor-pointer"
+                            : "bg-surface border-line-strong text-ink hover:border-brand-cta cursor-pointer"
                       )}
                     >
                       <span className={cn(szEmpty && "line-through")}>{sz}</span>
@@ -192,15 +267,8 @@ export function ProductDetailClient({
           <div className="flex items-center gap-3 pt-1">
             <button
               type="button"
-              disabled={cannotAdd}
-              onClick={() =>
-                addToCart(
-                  liveProduct.id,
-                  liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size,
-                  true,
-                  liveProduct
-                )
-              }
+              disabled={actionDisabled}
+              onClick={handleAddAction}
               className="flex-1 h-12 rounded-full bg-brand-cta text-brand-cta-ink font-semibold text-sm hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {totalStock <= 0 || selectedSoldOut
@@ -229,6 +297,7 @@ export function ProductDetailClient({
             <div>
               <button
                 type="button"
+                aria-expanded={openAcc === "details"}
                 onClick={() => setOpenAcc(openAcc === "details" ? null : "details")}
                 className="w-full py-4 flex items-center justify-between text-sm font-semibold cursor-pointer"
               >
@@ -239,13 +308,14 @@ export function ProductDetailClient({
               </button>
               {openAcc === "details" && (
                 <p className="pb-4 text-sm text-mute leading-relaxed">
-                  {liveProduct.material}. Gentle wash before first use. Dry in shade.
+                  {getProductCareText(liveProduct.category, liveProduct.material)}
                 </p>
               )}
             </div>
             <div>
               <button
                 type="button"
+                aria-expanded={openAcc === "delivery"}
                 onClick={() => setOpenAcc(openAcc === "delivery" ? null : "delivery")}
                 className="w-full py-4 flex items-center justify-between text-sm font-semibold cursor-pointer"
               >
@@ -282,15 +352,8 @@ export function ProductDetailClient({
         </div>
         <button
           type="button"
-          disabled={cannotAdd}
-          onClick={() =>
-            addToCart(
-              liveProduct.id,
-              liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : size,
-              true,
-              liveProduct
-            )
-          }
+          disabled={actionDisabled}
+          onClick={handleAddAction}
           className="h-11 px-7 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           {totalStock <= 0 || selectedSoldOut

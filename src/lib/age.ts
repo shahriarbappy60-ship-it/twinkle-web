@@ -1,8 +1,9 @@
 /** Timezone-safe local age stage calculation (0..5, -1 expecting, 6 over 5y, null invalid). */
 export function getAgeStage(dateStr: string): number | "invalid" | null {
   if (!dateStr) return null;
-  const parts = dateStr.split("-").map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return "invalid";
+  const clean = dateStr.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return "invalid";
+  const parts = clean.split("-").map(Number);
   const [y, m, d] = parts;
   const birth = new Date(y, m - 1, d);
   if (
@@ -25,6 +26,6 @@ export function getAgeStage(dateStr: string): number | "invalid" | null {
   if (months < 12) return 2;
   if (months < 24) return 3;
   if (months < 36) return 4;
-  if (months <= 72) return 5;
+  if (months < 72) return 5;
   return 6;
 }

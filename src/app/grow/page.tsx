@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Lock } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Lock } from "lucide-react";
+import { CARE_TOPICS } from "@/data/care";
+import { CareIcon } from "@/components/care/CareIcon";
 import { STAGE_NOTES } from "@/data/content";
 import { AGES } from "@/lib/format";
 import { getAgeStage } from "@/lib/age";
@@ -10,6 +13,14 @@ import { useTwinkleStore } from "@/store/useTwinkleStore";
 import { ProductGrid } from "@/components/shop/ProductGrid";
 import { FootprintMark } from "@/components/ui/brand-marks";
 import { cn } from "@/lib/cn";
+
+function toCareAgeFilter(ageIdx: number): string {
+  if (ageIdx <= 0) return "0";
+  if (ageIdx === 1) return "1";
+  if (ageIdx === 2) return "2";
+  if (ageIdx <= 4) return "3";
+  return "5";
+}
 
 export default function GrowPage() {
   const [mounted, setMounted] = useState(false);
@@ -40,7 +51,7 @@ export default function GrowPage() {
           Add a birth date or due date to match essentials.
         </p>
 
-        <div className="rounded-3xl bg-surface border border-line p-6 shadow-[var(--shadow-xs)]">
+        <div className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)]">
           <input
             type="date"
             value={mounted ? dob : ""}
@@ -48,7 +59,7 @@ export default function GrowPage() {
             max="2030-12-31"
             onChange={(e) => setDob(e.target.value)}
             aria-label="Birth date or due date"
-            className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+            className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
           />
           <div className="mt-3 flex items-center justify-between gap-2 text-xs text-mute">
             <span className="inline-flex items-center gap-1.5">
@@ -67,7 +78,7 @@ export default function GrowPage() {
 
           {activeIdx !== null && (
             <>
-              <div className="mt-7 grid grid-cols-6 gap-1.5">
+              <div className="mt-6 grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-1.5">
                 {AGES.map((lbl, i) => (
                   <div
                     key={lbl}
@@ -102,6 +113,28 @@ export default function GrowPage() {
                 </strong>
                 {STAGE_NOTES[activeIdx]}
               </p>
+              <div className="mt-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-mute">
+                    Care guides for this stage
+                  </p>
+                  <Link href="/care" className="text-xs font-semibold text-brand-cta inline-flex items-center gap-1 hover:underline">
+                    All guides <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {CARE_TOPICS.map((topic) => (
+                    <Link
+                      key={topic.slug}
+                      href={`/care/${topic.slug}?a=${toCareAgeFilter(activeIdx)}`}
+                      className="h-9 px-3 rounded-full bg-soft border border-line hover:border-brand-cta text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <CareIcon name={topic.icon} className="w-3.5 h-3.5 text-brand-cta" />
+                      {topic.shortTitle}
+                    </Link>
+                  ))}
+                </div>
+              </div>
             </>
           )}
 
@@ -110,7 +143,7 @@ export default function GrowPage() {
           )}
           {stage === 6 && (
             <p className="mt-4 px-4 py-3 rounded-2xl bg-soft text-sm text-mute">
-              Twinkle currently covers ages newborn to five years.
+              Twinkle covers ages newborn to under six years (0–5 years).
             </p>
           )}
         </div>

@@ -7,6 +7,7 @@ import type { GiftRibbon } from "@/lib/cms-validation";
 import {
   getTotalStock,
   getVariantStock,
+  isGiftBoxEligible,
   pickGiftBoxInitialSize,
   type CatalogProduct,
 } from "@/lib/catalog-utils";
@@ -22,6 +23,7 @@ export interface CartEntry {
 
 export interface OrderRecord {
   no: string;
+  invoiceNo?: string;
   accessToken?: string;
   status?: string;
   paymentStatus?: string;
@@ -113,7 +115,7 @@ interface TwinkleState {
   toggleCareStep: (slug: string, idx: number) => void;
   resetCareSteps: (slug: string) => void;
 
-  placeOrder: (order: Omit<OrderRecord, "no" | "date">) => OrderRecord;
+  reconcileWithCatalog: (products: CatalogProduct[]) => void;
   recordOrder: (order: OrderRecord) => void;
 }
 
@@ -219,7 +221,7 @@ export const useTwinkleStore = create<TwinkleState>()(
         const cur = get().cart[key] || 0;
         const combined = getCombinedVariantQty(get().cart, id, chosenSize);
 
-        if (cur >= 10) {
+        if (cur >= 10 || combined >= 10) {
           get().showToast({ message: "Maximum 10 per item" });
           return false;
         }
@@ -245,11 +247,12 @@ export const useTwinkleStore = create<TwinkleState>()(
 
       incrementKey: (key) => {
         const cur = get().cart[key] || 0;
-        if (cur >= 10) {
+        const { id, size } = parseCartKey(key);
+        const combined = getCombinedVariantQty(get().cart, id, size);
+        if (cur >= 10 || combined >= 10) {
           get().showToast({ message: "Maximum 10 per item" });
           return;
         }
-        const { id, size } = parseCartKey(key);
         const p = getLiveProductById(id);
         if (!p) {
           get().showToast({ message: "Live stock could not be verified" });
@@ -260,7 +263,6 @@ export const useTwinkleStore = create<TwinkleState>()(
           get().showToast({ message: `${p.name} is sold out` });
           return;
         }
-        const combined = getCombinedVariantQty(get().cart, id, size);
         if (combined >= available) {
           get().showToast({ message: `Only ${available} left in stock` });
           return;
@@ -271,7 +273,7 @@ export const useTwinkleStore = create<TwinkleState>()(
       decrementKey: (key) => {
         const cur = get().cart[key] || 0;
         if (cur <= 0) return;
-        const { id } = parseCartKey(key);
+        const { id, size } = parseCartKey(key);
         const p = getLiveProductById(id);
         if (cur === 1) {
           const prevRibbon = get().giftRibbonCart;
@@ -286,12 +288,17 @@ export const useTwinkleStore = create<TwinkleState>()(
           get().showToast({
             message: p ? `Removed ${p.name}` : "Removed item",
             actionLabel: "Undo",
-            onAction: () =>
+            onAction: () => {
+              const live = getLiveProductById(id);
+              if (live && getCombinedVariantQty(get().cart, id, size) >= getVariantStock(live, size)) {
+                return;
+              }
               set((s) => ({
                 cart: { ...s.cart, [key]: 1 },
                 ...(prevRibbon && !s.giftRibbonCart ? { giftRibbonCart: prevRibbon } : {}),
                 ...(prevNote && !s.giftNoteCart ? { giftNoteCart: prevNote } : {}),
-              })),
+              }));
+            },
           });
         } else {
           set((s) => ({ cart: { ...s.cart, [key]: cur - 1 } }));
@@ -301,7 +308,7 @@ export const useTwinkleStore = create<TwinkleState>()(
       removeKey: (key) => {
         const prevQty = get().cart[key];
         if (!prevQty) return;
-        const { id } = parseCartKey(key);
+        const { id, size } = parseCartKey(key);
         const p = getLiveProductById(id);
         const prevRibbon = get().giftRibbonCart;
         const prevNote = get().giftNoteCart;
@@ -315,12 +322,19 @@ export const useTwinkleStore = create<TwinkleState>()(
         get().showToast({
           message: p ? `Removed ${p.name}` : "Removed item",
           actionLabel: "Undo",
-          onAction: () =>
+          onAction: () => {
+            const live = getLiveProductById(id);
+            const curComb = getCombinedVariantQty(get().cart, id, size);
+            const restoreQty = live
+              ? Math.min(prevQty, Math.max(0, getVariantStock(live, size) - curComb))
+              : prevQty;
+            if (restoreQty <= 0) return;
             set((s) => ({
-              cart: { ...s.cart, [key]: prevQty },
+              cart: { ...s.cart, [key]: restoreQty },
               ...(prevRibbon && !s.giftRibbonCart ? { giftRibbonCart: prevRibbon } : {}),
               ...(prevNote && !s.giftNoteCart ? { giftNoteCart: prevNote } : {}),
-            })),
+            }));
+          },
         });
       },
 
@@ -356,13 +370,23 @@ export const useTwinkleStore = create<TwinkleState>()(
           }));
           return;
         }
-        if (ids.length >= 4) {
+        const liveIds = ids.filter((x) => {
+          const prod = getLiveProductById(x);
+          return prod && isGiftBoxEligible(prod);
+        });
+        if (liveIds.length >= 4) {
           get().showToast({ message: "Maximum 4 items per box" });
           return;
         }
         const p = getLiveProductById(id);
-        if (!p || getTotalStock(p) <= 0) {
-          get().showToast({ message: p ? `${p.name} is sold out` : "Item unavailable" });
+        if (!p || !isGiftBoxEligible(p) || getTotalStock(p) <= 0) {
+          get().showToast({
+            message: !p
+              ? "Item unavailable"
+              : !isGiftBoxEligible(p)
+                ? `${p.name} cannot be added to a Gift Box`
+                : `${p.name} is sold out`,
+          });
           return;
         }
         const nextSizes = { ...selectedSizes };
@@ -371,7 +395,7 @@ export const useTwinkleStore = create<TwinkleState>()(
           nextSizes[id] = initialSize;
         }
         set((s) => ({
-          gift: { ...s.gift, ids: [...ids, id], selectedSizes: nextSizes },
+          gift: { ...s.gift, ids: [...liveIds, id], selectedSizes: nextSizes },
         }));
       },
 
@@ -397,7 +421,11 @@ export const useTwinkleStore = create<TwinkleState>()(
         for (const id of ids) {
           const p = getLiveProductById(id);
           if (!p) {
-            get().showToast({ message: "Live catalog not loaded. Please retry." });
+            get().showToast({ message: "An item in your gift box is no longer available." });
+            return 0;
+          }
+          if (!isGiftBoxEligible(p)) {
+            get().showToast({ message: `${p.name} is not eligible for Gift Box wrapping.` });
             return 0;
           }
           let chosenSize = "";
@@ -418,7 +446,11 @@ export const useTwinkleStore = create<TwinkleState>()(
           const key = makeCartKey(id, chosenSize, true);
           const curLine = nextCart[key] || 0;
           const combined = getCombinedVariantQty(nextCart, id, chosenSize);
-          if (curLine >= 10 || combined >= available) {
+          if (curLine >= 10 || combined >= 10) {
+            get().showToast({ message: "Maximum 10 per item" });
+            return 0;
+          }
+          if (combined >= available) {
             get().showToast({
               message: `Only ${available} left for ${p.name}${chosenSize ? ` (${chosenSize})` : ""}`,
             });
@@ -432,7 +464,7 @@ export const useTwinkleStore = create<TwinkleState>()(
         set({
           cart: nextCart,
           giftRibbonCart: ribbon,
-          giftNoteCart: cleanNote || get().giftNoteCart,
+          giftNoteCart: cleanNote,
           gift: { step: 0, age: null, ids: [], selectedSizes: {}, ribbon, note: "" },
           drawerOpen: true,
         });
@@ -489,29 +521,51 @@ export const useTwinkleStore = create<TwinkleState>()(
         set((s) => ({ careTicks: { ...s.careTicks, [slug]: [] } }));
       },
 
-      placeOrder: (payload) => {
-        const no = String(Math.floor(100000 + Math.random() * 900000));
-        const record: OrderRecord = {
-          ...payload,
-          no,
-          date: new Date().toLocaleDateString("en-GB", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }),
-        };
-        set((s) => ({
-          orders: [record, ...s.orders],
-          cart: {},
-          giftRibbonCart: "",
-          giftNoteCart: "",
-        }));
-        return record;
+      reconcileWithCatalog: (products) => {
+        if (products.length === 0) return;
+        const map = new Map(products.map((p) => [p.id, p]));
+        const s = get();
+        let cartChanged = false;
+        const nextCart: Record<string, number> = {};
+        for (const [k, qty] of Object.entries(s.cart)) {
+          const { id } = parseCartKey(k);
+          if (map.has(id) && qty > 0) {
+            nextCart[k] = qty;
+          } else {
+            cartChanged = true;
+          }
+        }
+        const nextWish = s.wish.filter((id) => map.has(id));
+        const wishChanged = nextWish.length !== s.wish.length;
+
+        const nextGiftIds = s.gift.ids.filter((id) => {
+          const p = map.get(id);
+          return p && isGiftBoxEligible(p);
+        });
+        const giftChanged = nextGiftIds.length !== s.gift.ids.length;
+        const nextSelectedSizes = { ...s.gift.selectedSizes };
+        for (const idStr of Object.keys(nextSelectedSizes)) {
+          const numId = Number(idStr);
+          if (!nextGiftIds.includes(numId)) {
+            delete nextSelectedSizes[numId];
+          }
+        }
+
+        const stillHasGift = hasGiftItemsInCart(nextCart);
+        const clearGiftMeta = !stillHasGift && Boolean(s.giftRibbonCart || s.giftNoteCart);
+
+        if (!cartChanged && !wishChanged && !giftChanged && !clearGiftMeta) return;
+        set({
+          ...(cartChanged ? { cart: nextCart } : {}),
+          ...(wishChanged ? { wish: nextWish } : {}),
+          ...(giftChanged ? { gift: { ...s.gift, ids: nextGiftIds, selectedSizes: nextSelectedSizes } } : {}),
+          ...(clearGiftMeta ? { giftRibbonCart: "", giftNoteCart: "" } : {}),
+        });
       },
 
       recordOrder: (record) => {
         set((s) => ({
-          orders: [record, ...s.orders.filter((o) => o.no !== record.no)],
+          orders: [record, ...s.orders.filter((o) => o.no !== record.no)].slice(0, 50),
           cart: {},
           giftRibbonCart: "",
           giftNoteCart: "",
@@ -520,6 +574,8 @@ export const useTwinkleStore = create<TwinkleState>()(
     }),
     {
       name: "twinkle_next_v1",
+      version: 1,
+      migrate: (persisted) => persisted as TwinkleState,
       partialize: (s) => ({
         cart: s.cart,
         wish: s.wish,
@@ -548,10 +604,17 @@ export const useTwinkleStore = create<TwinkleState>()(
           ? [...new Set(raw.wish.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
           : current.wish;
         const safeOrders = Array.isArray(raw.orders)
-          ? raw.orders.filter(
-              (o): o is OrderRecord =>
-                Boolean(o) && typeof o === "object" && typeof o.no === "string" && typeof o.phone === "string"
-            )
+          ? raw.orders
+              .filter(
+                (o): o is OrderRecord =>
+                  Boolean(o) &&
+                  typeof o === "object" &&
+                  typeof o.no === "string" &&
+                  typeof o.phone === "string" &&
+                  typeof o.total === "number" &&
+                  Array.isArray(o.items)
+              )
+              .slice(0, 50)
           : current.orders;
         const safeTicks = Array.isArray(raw.hospitalTicks)
           ? [...new Set(raw.hospitalTicks.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
@@ -585,7 +648,10 @@ export const useTwinkleStore = create<TwinkleState>()(
           ? {
               step: rawGift.step === 1 ? 1 : 0,
               age:
-                typeof rawGift.age === "number" && rawGift.age >= 0 && rawGift.age <= 5
+                typeof rawGift.age === "number" &&
+                Number.isInteger(rawGift.age) &&
+                rawGift.age >= 0 &&
+                rawGift.age <= 5
                   ? rawGift.age
                   : null,
               ids: Array.isArray(rawGift.ids)
@@ -607,12 +673,17 @@ export const useTwinkleStore = create<TwinkleState>()(
         const safeNoteCart =
           hasGift && typeof raw.giftNoteCart === "string" ? raw.giftNoteCart.slice(0, 120) : "";
 
+        const safeDob =
+          typeof raw.dob === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.dob.trim())
+            ? raw.dob.trim()
+            : "";
+
         return {
           ...current,
           cart: safeCart,
           wish: safeWish,
           orders: safeOrders,
-          dob: typeof raw.dob === "string" ? raw.dob : "",
+          dob: safeDob,
           gift: safeGift,
           giftRibbonCart: safeRibbonCart,
           giftNoteCart: safeNoteCart,

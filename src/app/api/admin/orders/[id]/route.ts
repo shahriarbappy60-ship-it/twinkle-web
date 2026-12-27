@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { assertSameOrigin, requireAdmin } from "@/lib/auth";
 import {
   canTransitionOrderStatus,
   canTransitionReturnStatus,
@@ -7,7 +7,14 @@ import {
   type PaymentStatus,
   type ReturnStatus,
 } from "@/lib/cms-validation";
-import { getDB, jsonError } from "@/lib/db";
+import {
+  extractBusinessProfile,
+  getDB,
+  getStoreSettings,
+  jsonError,
+  type AdminOrderDTO,
+  type AdminOrderItemDTO,
+} from "@/lib/db";
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
   pending: "Order placed",
@@ -35,10 +42,129 @@ interface OrderCurrentRow {
   admin_note: string;
 }
 
+interface AdminOrderFullRow extends OrderCurrentRow {
+  order_no: string;
+  invoice_no: string | null;
+  access_token: string | null;
+  customer_name: string;
+  phone: string;
+  address: string;
+  area: "in" | "out";
+  payment_method: string;
+  subtotal: number;
+  delivery_fee: number;
+  total: number;
+  gift_ribbon: "" | "indigo" | "periwinkle" | "blush" | "cloud";
+  gift_note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Reads a single order directly from saved order/order_items snapshots (no join to products). */
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const authErr = await requireAdmin();
+  if (authErr) return authErr;
+
+  try {
+    const { id: rawId } = await context.params;
+    const id = Number(rawId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return jsonError("Invalid order ID", 400);
+    }
+
+    const db = await getDB();
+    const row = await db
+      .prepare("SELECT * FROM orders WHERE id = ? LIMIT 1")
+      .bind(id)
+      .first<AdminOrderFullRow>();
+    if (!row) return jsonError("Order not found", 404);
+
+    const [{ results: itemRows }, { results: eventRows }, settings] = await Promise.all([
+      db
+        .prepare(
+          `SELECT product_id, variant_id, product_name, size, qty, unit_price, unit_cost, is_gift
+           FROM order_items WHERE order_id = ? ORDER BY id ASC`
+        )
+        .bind(id)
+        .all<{
+          product_id: number | null;
+          variant_id: number | null;
+          product_name: string;
+          size: string;
+          qty: number;
+          unit_price: number;
+          unit_cost: number;
+          is_gift: number;
+        }>(),
+      db
+        .prepare(
+          "SELECT status, note, created_at FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC"
+        )
+        .bind(id)
+        .all<{ status: string; note: string; created_at: string }>(),
+      getStoreSettings(db),
+    ]);
+
+    const items: AdminOrderItemDTO[] = (itemRows ?? []).map((it) => ({
+      productId: it.product_id,
+      variantId: it.variant_id,
+      name: it.product_name,
+      size: it.size,
+      qty: it.qty,
+      price: it.unit_price,
+      unitCost: it.unit_cost ?? 0,
+      isGift: it.is_gift === 1,
+    }));
+
+    const order: AdminOrderDTO = {
+      id: row.id,
+      orderNo: row.order_no,
+      invoiceNo: row.invoice_no ?? "",
+      accessToken: row.access_token ?? "",
+      status: row.status,
+      paymentStatus: row.payment_status,
+      returnStatus: row.return_status,
+      restocked: row.restocked === 1,
+      name: row.customer_name,
+      phone: row.phone,
+      addr: row.address,
+      area: row.area,
+      pay: row.payment_method,
+      sub: row.subtotal,
+      delivery: row.delivery_fee,
+      total: row.total,
+      giftRibbon: row.gift_ribbon ?? "",
+      giftNote: row.gift_note,
+      adminNote: row.admin_note,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      items,
+      events: (eventRows ?? []).map((ev) => ({
+        status: ev.status,
+        note: ev.note,
+        at: ev.created_at,
+      })),
+    };
+
+    return Response.json(
+      { order, business: extractBusinessProfile(settings) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err) {
+    console.error("GET /api/admin/orders/[id] failed:", err);
+    return jsonError("Could not load order", 500);
+  }
+}
+
 export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const originErr = assertSameOrigin(req);
+  if (originErr) return originErr;
   const authErr = await requireAdmin();
   if (authErr) return authErr;
 
@@ -122,7 +248,13 @@ export async function PATCH(
                    AND o.status IN ('pending', 'confirmed', 'packed')
                    AND (
                      oi.variant_id = product_variants.id
-                     OR (oi.variant_id IS NULL AND oi.product_id = product_variants.product_id AND oi.size = product_variants.size)
+                     OR (
+                       (oi.variant_id IS NULL OR NOT EXISTS (
+                         SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                       ))
+                       AND oi.product_id = product_variants.product_id
+                       AND oi.size = product_variants.size
+                     )
                    )
                ), 0),
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -132,7 +264,13 @@ export async function PATCH(
                JOIN orders o ON o.id = oi.order_id
                JOIN product_variants pv ON (
                  pv.id = oi.variant_id
-                 OR (oi.variant_id IS NULL AND pv.product_id = oi.product_id AND pv.size = oi.size)
+                 OR (
+                   (oi.variant_id IS NULL OR NOT EXISTS (
+                     SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                   ))
+                   AND pv.product_id = oi.product_id
+                   AND pv.size = oi.size
+                 )
                )
                WHERE oi.order_id = ?
                  AND o.restocked = 0
@@ -222,7 +360,13 @@ export async function PATCH(
                    AND o.return_status IN ('none', 'requested')
                    AND (
                      oi.variant_id = product_variants.id
-                     OR (oi.variant_id IS NULL AND oi.product_id = product_variants.product_id AND oi.size = product_variants.size)
+                     OR (
+                       (oi.variant_id IS NULL OR NOT EXISTS (
+                         SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                       ))
+                       AND oi.product_id = product_variants.product_id
+                       AND oi.size = product_variants.size
+                     )
                    )
                ), 0),
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -232,7 +376,13 @@ export async function PATCH(
                JOIN orders o ON o.id = oi.order_id
                JOIN product_variants pv ON (
                  pv.id = oi.variant_id
-                 OR (oi.variant_id IS NULL AND pv.product_id = oi.product_id AND pv.size = oi.size)
+                 OR (
+                   (oi.variant_id IS NULL OR NOT EXISTS (
+                     SELECT 1 FROM product_variants pv2 WHERE pv2.id = oi.variant_id AND pv2.product_id = oi.product_id
+                   ))
+                   AND pv.product_id = oi.product_id
+                   AND pv.size = oi.size
+                 )
                )
                WHERE oi.order_id = ?
                  AND o.restocked = 0
@@ -333,6 +483,7 @@ export async function PATCH(
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
            WHERE id = ?
              AND status = ?
+             AND payment_status = ?
              AND return_status = ?`
         )
         .bind(
@@ -342,6 +493,7 @@ export async function PATCH(
           nextNote,
           id,
           existing.status,
+          existing.payment_status,
           existing.return_status
         ),
     ];

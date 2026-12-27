@@ -27,6 +27,14 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# Local database backups & SQLite files
+*.sql
+!migrations/*.sql
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
 # OS & editor
 .DS_Store
 Thumbs.db

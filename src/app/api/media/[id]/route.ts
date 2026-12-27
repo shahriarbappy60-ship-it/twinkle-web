@@ -1,5 +1,7 @@
 import { getDB, jsonError } from "@/lib/db";
 
+const SAFE_IMAGE_MIMES = new Set(["image/webp", "image/jpeg", "image/png"]);
+
 interface MediaRow {
   mime_type: string;
   bytes: ArrayBuffer | Uint8Array | number[];
@@ -18,7 +20,12 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
-    const clean = decodeURIComponent(id).trim();
+    let clean = "";
+    try {
+      clean = decodeURIComponent(id).trim();
+    } catch {
+      return jsonError("Invalid media ID", 400);
+    }
     if (!/^[a-zA-Z0-9._-]{8,80}$/.test(clean)) {
       return jsonError("Invalid media ID", 400);
     }
@@ -29,7 +36,9 @@ export async function GET(
       .bind(clean)
       .first<MediaRow>();
 
-    if (!row) return jsonError("Image not found", 404);
+    if (!row || !SAFE_IMAGE_MIMES.has(row.mime_type.toLowerCase())) {
+      return jsonError("Image not found", 404);
+    }
 
     const binary = toUint8Array(row.bytes);
     const body = binary.buffer.slice(
@@ -42,6 +51,8 @@ export async function GET(
       headers: {
         "Content-Type": row.mime_type,
         "Content-Length": String(binary.byteLength),
+        "Content-Disposition": "inline",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
       },

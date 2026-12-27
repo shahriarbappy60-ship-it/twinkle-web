@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { PaymentBadges } from "@/components/ui/payment-badges";
+import { FooterWhatsAppLink } from "./StoreMetaSlots";
 
 export function Footer() {
   return (
@@ -31,18 +32,20 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="font-display font-semibold text-sm mb-3">Shop</h3>
+            <h2 className="font-display font-semibold text-sm mb-3">Shop</h2>
             <ul className="space-y-2 text-sm text-mute">
               <li><Link href="/shop" className="hover:text-ink transition-colors">All products</Link></li>
               <li><Link href="/shop?c=Clothing" className="hover:text-ink transition-colors">Clothing</Link></li>
-              <li><Link href="/shop?c=Diapering" className="hover:text-ink transition-colors">Diapering</Link></li>
+              <li><Link href="/shop?c=Care" className="hover:text-ink transition-colors">Care</Link></li>
+              <li><Link href="/shop?c=Nutrition" className="hover:text-ink transition-colors">Nutrition</Link></li>
               <li><Link href="/shop?c=Nursery" className="hover:text-ink transition-colors">Nursery</Link></li>
+              <li><Link href="/shop?c=Toys" className="hover:text-ink transition-colors">Toys</Link></li>
               <li><Link href="/shop?c=Travel" className="hover:text-ink transition-colors">Travel</Link></li>
             </ul>
           </div>
 
           <div>
-            <h3 className="font-display font-semibold text-sm mb-3">Tools</h3>
+            <h2 className="font-display font-semibold text-sm mb-3">Tools</h2>
             <ul className="space-y-2 text-sm text-mute">
               <li><Link href="/gift-box" className="hover:text-ink transition-colors">Gift Box</Link></li>
               <li><Link href="/grow" className="hover:text-ink transition-colors">Grow With Me</Link></li>
@@ -52,7 +55,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="font-display font-semibold text-sm mb-3">Help</h3>
+            <h2 className="font-display font-semibold text-sm mb-3">Help</h2>
             <ul className="space-y-2 text-sm text-mute">
               <li><Link href="/track" className="hover:text-ink transition-colors">Track order</Link></li>
               <li><Link href="/support" className="hover:text-ink transition-colors">Delivery &amp; FAQ</Link></li>
@@ -71,7 +74,8 @@ export function Footer() {
             <Link href="/privacy" className="hover:text-ink transition-colors">
               Privacy Policy
             </Link>
-            <span>Demo storefront</span>
+            <FooterWhatsAppLink />
+            <span>Cash on delivery · Bangladesh</span>
           </div>
         </div>
       </div>

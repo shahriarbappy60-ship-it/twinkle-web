@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Link2, Loader2, Plus, Trash2, X } from "lucide-react";
 import type { CategoryName } from "@/data/products";
+import { isExpired, isExpirySoon } from "@/lib/catalog-utils";
 import { CATEGORY_VALUES, slugifyProduct } from "@/lib/cms-validation";
 import type { AdminProductDTO } from "@/lib/db";
 import { cn } from "@/lib/cn";
@@ -67,6 +68,8 @@ async function compressImage(file: File): Promise<File> {
   }
 }
 
+const BMS_KEYWORD_RE = /\b(formula|infant milk|lactogen|nan\b|s-?26|enfamil|similac|aptamil|feeding bottle|nipple|teat|pacifier)\b/i;
+
 export function ProductFormDrawer({
   open,
   product,
@@ -80,6 +83,9 @@ export function ProductFormDrawer({
 }) {
   const isEdit = Boolean(product);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const lastFocusRef = useRef<HTMLElement | null>(null);
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -93,8 +99,11 @@ export function ProductFormDrawer({
   const [minAge, setMinAge] = useState(0);
   const [maxAge, setMaxAge] = useState(2);
   const [material, setMaterial] = useState("");
+  const [netWeight, setNetWeight] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [isBms, setIsBms] = useState(false);
   const [description, setDescription] = useState("");
-  const [image, setImage] = useState("/products/p1.jpg");
+  const [image, setImage] = useState("");
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
@@ -130,9 +139,12 @@ export function ProductFormDrawer({
       setMinAge(product.minAge);
       setMaxAge(product.maxAge);
       setMaterial(product.material);
+      setNetWeight(product.netWeight ?? "");
+      setExpiryDate(product.expiryDate ?? "");
+      setIsBms(Boolean(product.isBms));
       setDescription(product.description);
       setImage(product.image);
-      setFeatured(Boolean(product.featured));
+      setFeatured(Boolean(product.featured) && !product.isBms);
       setActive(product.active);
     } else {
       setName("");
@@ -147,12 +159,57 @@ export function ProductFormDrawer({
       setMinAge(0);
       setMaxAge(2);
       setMaterial("100% combed cotton");
+      setNetWeight("");
+      setExpiryDate("");
+      setIsBms(false);
       setDescription("");
-      setImage("/products/p1.jpg");
+      setImage("");
       setFeatured(false);
       setActive(true);
     }
   }, [open, product]);
+
+  useEffect(() => {
+    if (!error) return;
+    errorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [error]);
+
+  useEffect(() => {
+    if (!open) return;
+    lastFocusRef.current = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeBtn = drawerRef.current?.querySelector<HTMLElement>("[aria-label='Close']");
+    closeBtn?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (!saving && !uploading) onClose();
+        return;
+      }
+      if (e.key === "Tab" && drawerRef.current) {
+        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+          "a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      lastFocusRef.current?.focus();
+    };
+  }, [open, onClose, saving, uploading]);
 
   if (!open) return null;
 
@@ -199,34 +256,92 @@ export function ProductFormDrawer({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (uploading) return;
+    if (uploading || saving) return;
     setError("");
+
+    const cleanImg = image.trim();
+    if (!cleanImg) {
+      setError("Upload a product image or enter an image URL.");
+      return;
+    }
+    if (!((cleanImg.startsWith("/") && !cleanImg.startsWith("//")) || cleanImg.startsWith("https://"))) {
+      setError("Image must be a relative /path or an https:// URL.");
+      return;
+    }
+
+    const effectiveSlug = slugifyProduct((slug || name).trim());
+    if (!effectiveSlug) {
+      setError("Enter a valid English URL slug (letters, numbers, hyphens).");
+      return;
+    }
+
+    const numericPrice = Number(price);
+    const numericCompare = compareAtPrice.trim() ? Number(compareAtPrice) : null;
+    if (!Number.isInteger(numericPrice) || numericPrice < 1) {
+      setError("Selling price must be a whole BDT amount (at least ৳1).");
+      return;
+    }
+    if (!isBms && numericCompare !== null) {
+      if (!Number.isInteger(numericCompare) || numericCompare <= numericPrice) {
+        setError("Old price must be a whole number higher than the selling price.");
+        return;
+      }
+    }
+
+    const seenSizes = new Set<string>();
+    const cleanedVariants: { size: string; sku: string; stock: number }[] = [];
+    for (let i = 0; i < variantRows.length; i++) {
+      const cleanSize = variantRows[i].size.trim();
+      if (!cleanSize) {
+        setError(`Size row ${i + 1} cannot be blank.`);
+        return;
+      }
+      const key = cleanSize.toLowerCase();
+      if (seenSizes.has(key)) {
+        setError(`Duplicate size "${cleanSize}" is not allowed.`);
+        return;
+      }
+      seenSizes.add(key);
+      const varStock = Number(variantRows[i].stock || 0);
+      if (!Number.isInteger(varStock) || varStock < 0) {
+        setError(`Enter a valid whole-number stock for size "${cleanSize}".`);
+        return;
+      }
+      cleanedVariants.push({
+        size: cleanSize,
+        sku: variantRows[i].sku.trim(),
+        stock: varStock,
+      });
+    }
+
+    const numericCost = Number(costPrice || 0);
+    const numericStock = cleanedVariants.length > 0 ? computedTotalStock : Number(stock || 0);
+    if (!Number.isInteger(numericCost) || numericCost < 0 || !Number.isInteger(numericStock) || numericStock < 0) {
+      setError("Cost and stock must be non-negative whole numbers.");
+      return;
+    }
+
     setSaving(true);
     try {
-      const cleanedVariants = variantRows
-        .map((v) => ({
-          size: v.size.trim(),
-          sku: v.sku.trim(),
-          stock: Number(v.stock || 0),
-        }))
-        .filter((v) => v.size.length > 0);
-
       const payload = {
         name: name.trim(),
-        slug: (slug || slugifyProduct(name)).trim(),
+        slug: effectiveSlug,
         category,
-        price: Number(price),
-        compareAtPrice: compareAtPrice.trim() ? Number(compareAtPrice) : null,
-        costPrice: Number(costPrice || 0),
-        stock: cleanedVariants.length > 0 ? computedTotalStock : Number(stock || 0),
+        price: numericPrice,
+        compareAtPrice: isBms ? null : numericCompare,
+        costPrice: numericCost,
+        stock: numericStock,
         minAge,
         maxAge,
         material: material.trim(),
+        netWeight: netWeight.trim(),
+        expiryDate: expiryDate.trim() || null,
+        isBms,
         sizes: cleanedVariants.map((v) => v.size),
         variants: cleanedVariants,
         description: description.trim(),
-        image: image.trim(),
-        featured,
+        image: cleanImg,
+        featured: isBms ? false : featured,
         active,
       };
 
@@ -238,6 +353,10 @@ export function ProductFormDrawer({
           body: JSON.stringify(payload),
         }
       );
+      if (res.status === 401) {
+        window.location.replace("/admin/login");
+        return;
+      }
       const data = (await res.json().catch(() => ({}))) as {
         product?: AdminProductDTO;
         error?: string;
@@ -255,36 +374,47 @@ export function ProductFormDrawer({
     }
   };
 
+  const bmsKeywordSuggested = !isBms && BMS_KEYWORD_RE.test(`${name} ${description}`);
+  const complementaryUnder6mWarn =
+    category === "Nutrition" && !isBms && minAge < 2 && !bmsKeywordSuggested;
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px]">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving && !uploading) onClose();
+      }}
+    >
       <div
-        className="w-full max-w-[520px] bg-bg border-l border-line h-full flex flex-col shadow-2xl"
+        ref={drawerRef}
+        className="w-full max-w-[520px] bg-bg border-l border-line h-[100dvh] flex flex-col shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-label={isEdit ? "Edit product" : "Add product"}
       >
-        <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface">
-          <div>
-            <h2 className="font-display font-semibold text-xl">
-              {isEdit ? "Edit product" : "Add new product"}
-            </h2>
-            <p className="text-xs text-mute">
-              Saves straight to Cloudflare D1
-            </p>
-          </div>
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-line flex items-center justify-between gap-3 bg-surface shrink-0">
+          <h2 className="font-display font-semibold text-lg sm:text-xl truncate">
+            {isEdit ? "Edit product" : "New product"}
+          </h2>
           <button
             type="button"
+            disabled={saving || uploading}
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-soft grid place-items-center text-mute hover:text-ink cursor-pointer"
+            className="w-9 h-9 rounded-full bg-soft grid place-items-center text-mute hover:text-ink cursor-pointer shrink-0 disabled:opacity-50"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
           {error && (
-            <div className="rounded-2xl bg-err/10 border border-err/30 px-4 py-3 text-xs font-semibold text-err">
+            <div
+              ref={errorRef}
+              role="alert"
+              className="rounded-2xl bg-err/10 border border-err/30 px-4 py-3 text-xs font-semibold text-err"
+            >
               {error}
             </div>
           )}
@@ -303,24 +433,28 @@ export function ProductFormDrawer({
                 void handleFileSelected(e.dataTransfer.files?.[0]);
               }}
               className={cn(
-                "flex gap-4 items-center rounded-2xl border-2 border-dashed p-3 transition-colors",
+                "flex gap-3 sm:gap-4 items-center rounded-2xl border-2 border-dashed p-3 transition-colors",
                 dragging
                   ? "border-brand-cta bg-brand-soft/40"
                   : "border-line-strong bg-surface"
               )}
             >
-              <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-soft border border-line shrink-0">
-                <img
-                  src={image || "/products/p1.jpg"}
-                  alt="Preview"
-                  className={cn(
-                    "w-full h-full object-cover",
-                    uploading && "opacity-40"
-                  )}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = "/products/p1.jpg";
-                  }}
-                />
+              <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-soft border border-line shrink-0 grid place-items-center">
+                {image.trim() ? (
+                  <img
+                    src={image.trim()}
+                    alt="Preview"
+                    className={cn(
+                      "w-full h-full object-cover",
+                      uploading && "opacity-40"
+                    )}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = "/brand/twinkle-mark.png";
+                    }}
+                  />
+                ) : (
+                  <ImagePlus className="w-6 h-6 text-mute/60" />
+                )}
                 {uploading && (
                   <span className="absolute inset-0 grid place-items-center text-brand-cta">
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -358,13 +492,11 @@ export function ProductFormDrawer({
                     URL
                   </button>
                 </div>
-                <p className="text-[11px] text-mute leading-tight">
-                  {uploadNote ? (
-                    <span className="text-ok font-semibold">{uploadNote}</span>
-                  ) : (
-                    "Auto-optimized to fast WebP · JPG / PNG / WebP"
-                  )}
-                </p>
+                {uploadNote && (
+                  <p className="text-[11px] text-ok font-semibold leading-tight">
+                    {uploadNote}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -379,7 +511,7 @@ export function ProductFormDrawer({
                 required
                 placeholder="/products/p1.jpg or https://..."
                 aria-label="Image URL or path"
-                className="w-full h-10 px-3.5 rounded-xl bg-soft border border-line text-xs outline-none focus:border-brand-cta"
+                className="w-full h-11 sm:h-10 px-3.5 rounded-xl bg-soft border border-line text-base sm:text-xs outline-none focus:border-brand-cta"
               />
             )}
           </div>
@@ -398,7 +530,7 @@ export function ProductFormDrawer({
               }}
               required
               placeholder="Organic muslin romper"
-              className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+              className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
           </div>
 
@@ -409,13 +541,14 @@ export function ProductFormDrawer({
               </label>
               <input
                 id="pf-slug"
+                required
                 value={slug}
                 onChange={(e) => {
                   setSlugTouched(true);
                   setSlug(e.target.value);
                 }}
                 placeholder="organic-muslin-romper"
-                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta font-mono"
+                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta font-mono"
               />
             </div>
             <div>
@@ -425,8 +558,15 @@ export function ProductFormDrawer({
               <select
                 id="pf-cat"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as CategoryName)}
-                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                onChange={(e) => {
+                  const nextCat = e.target.value as CategoryName;
+                  setCategory(nextCat);
+                  if (nextCat === "Nutrition" && !isEdit && minAge < 2 && !isBms) {
+                    setMinAge(2);
+                    if (maxAge < 2) setMaxAge(4);
+                  }
+                }}
+                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
               >
                 {CATEGORY_VALUES.map((c) => (
                   <option key={c} value={c}>
@@ -437,7 +577,7 @@ export function ProductFormDrawer({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="pf-price" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
                 Price (৳)
@@ -446,11 +586,12 @@ export function ProductFormDrawer({
                 id="pf-price"
                 type="number"
                 min={1}
+                step="1"
                 required
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 placeholder="890"
-                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta tabular-nums"
+                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta tabular-nums"
               />
             </div>
             <div>
@@ -461,24 +602,27 @@ export function ProductFormDrawer({
                 id="pf-compare"
                 type="number"
                 min={1}
-                value={compareAtPrice}
+                step="1"
+                disabled={isBms}
+                value={isBms ? "" : compareAtPrice}
                 onChange={(e) => setCompareAtPrice(e.target.value)}
-                placeholder="Optional"
-                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta tabular-nums"
+                placeholder={isBms ? "No promo" : "Optional"}
+                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label htmlFor="pf-cost" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
-                Unit cost (৳)
+                Cost (৳)
               </label>
               <input
                 id="pf-cost"
                 type="number"
                 min={0}
+                step="1"
                 value={costPrice}
                 onChange={(e) => setCostPrice(e.target.value)}
                 placeholder="0"
-                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta tabular-nums"
+                className="w-full h-11 px-3 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta tabular-nums"
               />
             </div>
           </div>
@@ -486,17 +630,15 @@ export function ProductFormDrawer({
           {/* Per-Size Stock Variants */}
           <div className="rounded-2xl bg-surface border border-line p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-mute">
-                  Inventory {hasSizedVariants ? `(Total: ${computedTotalStock})` : ""}
-                </p>
-              </div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-mute">
+                Inventory {hasSizedVariants ? `(Total: ${computedTotalStock})` : ""}
+              </p>
               <button
                 type="button"
                 onClick={() =>
                   setVariantRows((prev) => [...prev, { size: "", sku: "", stock: "0" }])
                 }
-                className="h-7 px-2.5 rounded-full bg-brand-soft text-brand-cta text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="h-8 sm:h-7 px-3 sm:px-2.5 rounded-full bg-brand-soft text-brand-cta text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Plus className="w-3 h-3" /> Add size
               </button>
@@ -505,22 +647,26 @@ export function ProductFormDrawer({
             {!hasSizedVariants ? (
               <div>
                 <label htmlFor="pf-stock" className="block text-[11px] font-semibold text-mute mb-1">
-                  Single-item stock qty (no sizes)
+                  Stock qty
                 </label>
                 <input
                   id="pf-stock"
                   type="number"
                   min={0}
+                  step="1"
                   required
                   value={stock}
                   onChange={(e) => setStock(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl bg-soft border border-line text-sm outline-none focus:border-brand-cta tabular-nums"
+                  className="w-full h-11 sm:h-10 px-3 rounded-xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta tabular-nums"
                 />
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5 sm:space-y-2">
                 {variantRows.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-[1fr_0.75fr_76px_32px] gap-2 items-center">
+                  <div
+                    key={idx}
+                    className="rounded-xl bg-soft/45 border border-line/70 p-2.5 grid grid-cols-[1fr_80px_36px] sm:grid-cols-[1fr_0.8fr_80px_36px] gap-2 items-center sm:rounded-none sm:bg-transparent sm:border-0 sm:p-0"
+                  >
                     <input
                       value={row.size}
                       onChange={(e) =>
@@ -531,7 +677,7 @@ export function ProductFormDrawer({
                       required
                       placeholder="Size (e.g. 0–3 m)"
                       aria-label={`Variant ${idx + 1} size`}
-                      className="h-9 px-2.5 rounded-xl bg-soft border border-line text-xs outline-none focus:border-brand-cta"
+                      className="min-w-0 h-10 sm:h-9 px-3 sm:px-2.5 rounded-xl bg-surface sm:bg-soft border border-line text-sm sm:text-xs outline-none focus:border-brand-cta"
                     />
                     <input
                       value={row.sku}
@@ -540,13 +686,14 @@ export function ProductFormDrawer({
                           prev.map((r, i) => (i === idx ? { ...r, sku: e.target.value } : r))
                         )
                       }
-                      placeholder="SKU (opt)"
+                      placeholder="SKU"
                       aria-label={`Variant ${idx + 1} SKU`}
-                      className="h-9 px-2.5 rounded-xl bg-soft border border-line text-xs font-mono outline-none focus:border-brand-cta"
+                      className="col-span-3 sm:col-span-1 order-4 sm:order-none min-w-0 h-10 sm:h-9 px-3 sm:px-2.5 rounded-xl bg-surface sm:bg-soft border border-line text-sm sm:text-xs font-mono outline-none focus:border-brand-cta"
                     />
                     <input
                       type="number"
                       min={0}
+                      step="1"
                       required
                       value={row.stock}
                       onChange={(e) =>
@@ -554,8 +701,9 @@ export function ProductFormDrawer({
                           prev.map((r, i) => (i === idx ? { ...r, stock: e.target.value } : r))
                         )
                       }
+                      placeholder="Qty"
                       aria-label={`Variant ${idx + 1} stock`}
-                      className="h-9 px-2 rounded-xl bg-soft border border-line text-xs tabular-nums outline-none focus:border-brand-cta"
+                      className="min-w-0 h-10 sm:h-9 px-2.5 sm:px-2 rounded-xl bg-surface sm:bg-soft border border-line text-sm sm:text-xs tabular-nums outline-none focus:border-brand-cta"
                     />
                     <button
                       type="button"
@@ -563,7 +711,7 @@ export function ProductFormDrawer({
                         setVariantRows((prev) => prev.filter((_, i) => i !== idx))
                       }
                       aria-label={`Remove size ${row.size || idx + 1}`}
-                      className="w-8 h-8 rounded-full bg-soft hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer"
+                      className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-surface sm:bg-soft border border-line sm:border-0 hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -573,7 +721,7 @@ export function ProductFormDrawer({
             )}
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="pf-min-age" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
                 From age
@@ -586,7 +734,7 @@ export function ProductFormDrawer({
                   setMinAge(v);
                   if (maxAge < v) setMaxAge(v);
                 }}
-                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                className="w-full h-11 px-3 sm:px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
               >
                 {AGE_LABELS.map((label, idx) => (
                   <option key={label} value={idx}>
@@ -603,7 +751,7 @@ export function ProductFormDrawer({
                 id="pf-max-age"
                 value={maxAge}
                 onChange={(e) => setMaxAge(Number(e.target.value))}
-                className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                className="w-full h-11 px-3 sm:px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
               >
                 {AGE_LABELS.map((label, idx) => (
                   <option key={label} value={idx} disabled={idx < minAge}>
@@ -623,9 +771,86 @@ export function ProductFormDrawer({
               value={material}
               onChange={(e) => setMaterial(e.target.value)}
               placeholder="100% combed cotton"
-              className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+              className="w-full h-11 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="pf-weight" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                Net weight
+              </label>
+              <input
+                id="pf-weight"
+                value={netWeight}
+                onChange={(e) => setNetWeight(e.target.value)}
+                placeholder="e.g. 400g"
+                maxLength={40}
+                className="w-full h-11 px-3 sm:px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
+              />
+            </div>
+            <div>
+              <label htmlFor="pf-expiry" className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
+                <span>Expiry date</span>
+                {expiryDate && isExpired(expiryDate) ? (
+                  <span className="text-err normal-case font-semibold">Expired</span>
+                ) : expiryDate && isExpirySoon(expiryDate, 6) ? (
+                  <span className="text-amber-600 dark:text-amber-400 normal-case font-semibold">
+                    &lt;6m left
+                  </span>
+                ) : null}
+              </label>
+              <input
+                id="pf-expiry"
+                type="date"
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+                className="w-full h-11 px-3 sm:px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
+              />
+            </div>
+          </div>
+
+          <label
+            className={cn(
+              "flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border cursor-pointer text-xs sm:text-sm",
+              isBms
+                ? "border-amber-500/60 bg-amber-500/10 text-ink"
+                : "border-line bg-soft text-mute"
+            )}
+          >
+            <span className="min-w-0">
+              <span className="block font-semibold text-ink">
+                Regulated BMS item
+              </span>
+              <span className="block text-[11px] text-mute leading-snug">
+                No discounts, Gift Box, or Featured spots (infant milk / feeding bottles).
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={isBms}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setIsBms(next);
+                if (next) {
+                  setCompareAtPrice("");
+                  setFeatured(false);
+                }
+              }}
+              className="accent-amber-600 w-4 h-4 shrink-0"
+            />
+          </label>
+
+          {bmsKeywordSuggested && (
+            <p className="rounded-xl bg-amber-500/12 border border-amber-500/30 px-3.5 py-2 text-[11px] text-ink font-medium leading-snug">
+              Note: Infant formula, milk powder, feeding bottles, teats, and pacifiers must be marked as Regulated BMS items under Bangladesh BMS Act 2013.
+            </p>
+          )}
+          {complementaryUnder6mWarn && (
+            <p className="rounded-xl bg-amber-500/12 border border-amber-500/30 px-3.5 py-2 text-[11px] text-ink font-medium leading-snug">
+              WHO / Bangladesh BMS reminder: complementary baby foods &amp; cereals should start at 6+ months (min age &ldquo;6–12 m&rdquo;); avoid honey under 12 months.
+            </p>
+          )}
 
           <div>
             <label htmlFor="pf-desc" className="block text-[11px] font-bold uppercase tracking-wider text-mute mb-1">
@@ -636,47 +861,55 @@ export function ProductFormDrawer({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Soft everyday essentials crafted for calm mornings."
-              className="w-full p-3.5 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+              placeholder="Description"
+              className="w-full p-3.5 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-1">
             <label
               className={cn(
-                "flex items-center justify-between gap-2 px-4 h-11 rounded-2xl border cursor-pointer text-sm font-semibold",
-                featured ? "border-brand-cta bg-brand-soft/60 text-brand-cta" : "border-line bg-soft text-mute"
+                "flex items-center justify-between gap-2 px-3 sm:px-4 h-11 rounded-2xl border text-xs sm:text-sm font-semibold",
+                isBms
+                  ? "border-line bg-soft/60 text-mute/60 cursor-not-allowed"
+                  : featured
+                    ? "border-brand-cta bg-brand-soft/60 text-brand-cta cursor-pointer"
+                    : "border-line bg-soft text-mute cursor-pointer"
               )}
             >
-              <span>Home Featured</span>
+              <span className="truncate">Featured</span>
               <input
                 type="checkbox"
-                checked={featured}
+                disabled={isBms}
+                checked={isBms ? false : featured}
                 onChange={(e) => setFeatured(e.target.checked)}
-                className="accent-brand-cta w-4 h-4"
+                className="accent-brand-cta w-4 h-4 shrink-0 disabled:opacity-50"
               />
             </label>
             <label
               className={cn(
-                "flex items-center justify-between gap-2 px-4 h-11 rounded-2xl border cursor-pointer text-sm font-semibold",
+                "flex items-center justify-between gap-2 px-3 sm:px-4 h-11 rounded-2xl border cursor-pointer text-xs sm:text-sm font-semibold",
                 active ? "border-ok bg-ok/10 text-ok" : "border-line bg-soft text-mute"
               )}
             >
-              <span>Active (Live)</span>
+              <span className="truncate">Live</span>
               <input
                 type="checkbox"
                 checked={active}
                 onChange={(e) => setActive(e.target.checked)}
-                className="accent-ok w-4 h-4"
+                className="accent-ok w-4 h-4 shrink-0"
               />
             </label>
           </div>
+          </div>
 
-          <div className="pt-3 flex gap-3">
+          {/* Sticky action footer */}
+          <div className="shrink-0 border-t border-line bg-surface px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex gap-3">
             <button
               type="button"
+              disabled={saving || uploading}
               onClick={onClose}
-              className="h-11 px-5 rounded-full bg-soft text-sm font-semibold cursor-pointer"
+              className="h-11 px-5 rounded-full bg-soft text-sm font-semibold cursor-pointer shrink-0 disabled:opacity-50"
             >
               Cancel
             </button>

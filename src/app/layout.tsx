@@ -2,13 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Caveat, Fredoka, Noto_Sans_Bengali, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
-import { Navbar } from "@/components/layout/Navbar";
-import { MobileTabBar } from "@/components/layout/MobileTabBar";
-import { Footer } from "@/components/layout/Footer";
-import { BagDrawer } from "@/components/cart/BagDrawer";
-import { SearchModal } from "@/components/search/SearchModal";
-import { Toast } from "@/components/ui/Toast";
+import { StorefrontChrome } from "@/components/layout/StorefrontChrome";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 const fredoka = Fredoka({
   subsets: ["latin"],
@@ -71,23 +67,12 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${fredoka.variable} ${jakarta.variable} ${bengali.variable} ${caveat.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen flex flex-col">
         <Providers>
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-full focus:bg-brand-cta focus:text-brand-cta-ink"
-          >
-            Skip to content
-          </a>
-          <Navbar />
-          <main id="main" className="flex-1">
-            {children}
-          </main>
-          <Footer />
-          <MobileTabBar />
-          <BagDrawer />
-          <SearchModal />
-          <Toast />
+          <StorefrontChrome>{children}</StorefrontChrome>
         </Providers>
       </body>
     </html>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Search, X } from "lucide-react";
+import { Heart, Search, X } from "lucide-react";
 import { getTotalStock } from "@/lib/catalog-utils";
 import { useCatalogStore } from "@/store/useCatalogStore";
 import { CARE_TOPICS } from "@/data/care";
@@ -14,13 +14,19 @@ import { Price } from "@/components/ui/price";
 export function SearchModal() {
   const open = useTwinkleStore((s) => s.searchOpen);
   const setOpen = useTwinkleStore((s) => s.setSearchOpen);
+  const wish = useTwinkleStore((s) => s.wish);
   const products = useCatalogStore((s) => s.products);
   const loaded = useCatalogStore((s) => s.loaded);
+  const wishCount = loaded
+    ? wish.filter((id) => products.some((p) => p.id === id)).length
+    : wish.length;
   const loading = useCatalogStore((s) => s.loading);
   const error = useCatalogStore((s) => s.error);
   const refresh = useCatalogStore((s) => s.refresh);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -29,6 +35,22 @@ export function SearchModal() {
         setOpen(!open);
       } else if (e.key === "Escape" && open) {
         setOpen(false);
+      } else if (e.key === "Tab" && open && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -37,8 +59,17 @@ export function SearchModal() {
 
   useEffect(() => {
     if (open) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
       setQuery("");
-      setTimeout(() => inputRef.current?.focus(), 40);
+      const timer = setTimeout(() => inputRef.current?.focus(), 40);
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = prevOverflow;
+        previousFocusRef.current?.focus();
+      };
     }
   }, [open]);
 
@@ -78,6 +109,7 @@ export function SearchModal() {
             className="fixed inset-0 z-50 bg-[#0e1220]/45 backdrop-blur-[3px]"
           />
           <motion.div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Search Twinkle"
@@ -85,7 +117,7 @@ export function SearchModal() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed top-16 md:top-24 left-1/2 -translate-x-1/2 z-50 w-[min(calc(100vw-32px),560px)] max-h-[72vh] rounded-3xl bg-surface border border-line-strong shadow-[var(--shadow-lg)] overflow-hidden flex flex-col"
+            className="fixed top-4 sm:top-24 left-1/2 -translate-x-1/2 z-50 w-[min(calc(100vw-32px),560px)] max-h-[calc(100dvh-2rem)] sm:max-h-[72vh] rounded-3xl bg-surface border border-line-strong shadow-[var(--shadow-lg)] overflow-hidden flex flex-col"
           >
             <div className="flex items-center gap-3 px-4 h-14 border-b border-line">
               <Search className="w-[18px] h-[18px] text-mute shrink-0" />
@@ -95,7 +127,7 @@ export function SearchModal() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search Twinkle..."
-                className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-mute"
+                className="flex-1 bg-transparent text-base sm:text-[15px] outline-none placeholder:text-mute"
               />
               <button
                 type="button"
@@ -108,6 +140,24 @@ export function SearchModal() {
             </div>
 
             <div className="overflow-y-auto p-2">
+              {!clean && (
+                <Link
+                  href="/saved"
+                  onClick={() => setOpen(false)}
+                  className="mb-1.5 flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl bg-soft/70 hover:bg-brand-soft transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-ink">
+                    <Heart className="w-4 h-4 text-blush-ink" />
+                    Saved items
+                  </span>
+                  {wishCount > 0 && (
+                    <span className="min-w-5 h-5 px-1.5 rounded-full bg-blush-soft text-blush-ink text-[11px] font-bold grid place-items-center tabular-nums">
+                      {wishCount}
+                    </span>
+                  )}
+                </Link>
+              )}
+
               {careMatches.length > 0 && (
                 <div className="mb-2">
                   <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-mute">

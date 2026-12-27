@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { FileText, Stethoscope } from "lucide-react";
+import { DEFAULT_SETTINGS, getDB, getStoreSettings } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Terms & Conditions",
@@ -8,13 +11,19 @@ export const metadata: Metadata = {
     "Clear terms covering orders, pricing, delivery, 7-day returns, product care, and privacy for Twinkle Baby Shop in Bangladesh.",
 };
 
-const SECTIONS = [
+function buildTermsSections(settings: {
+  free_delivery_min: number;
+  delivery_fee_in: number;
+  delivery_fee_out: number;
+}) {
+  const freeMin = settings.free_delivery_min.toLocaleString("en-IN");
+  return [
   {
     id: "overview",
-    title: "1. About Twinkle & Preview Status",
+    title: "1. About Twinkle",
     body: [
       "Welcome to Twinkle (“Where Love Begins”). These Terms & Conditions govern your use of the Twinkle website and any order placed with us in Bangladesh.",
-      "This version of the storefront is currently an interactive preview. Orders submitted at checkout are stored locally inside your browser for demonstration only—no payment is charged and no physical shipment is created until official launch.",
+      "Orders submitted through checkout are recorded with a unique order reference (TW-XXXXXX) and sequential invoice number (TW-INV-XXXXXX).",
     ],
   },
   {
@@ -31,8 +40,8 @@ const SECTIONS = [
     title: "3. Pricing & Payment",
     body: [
       "All prices are listed in Bangladeshi Taka (৳ / BDT) and include standard product cost unless delivery fees apply.",
-      "Delivery is automatically free across Bangladesh on eligible orders of ৳3,000 or more. Below ৳3,000, delivery is ৳60 inside Dhaka and ৳120 outside Dhaka.",
-      "Supported payment options at launch include Cash on Delivery (COD) and verified digital payment gateways (such as bKash, Nagad, or bank cards). We reserve the right to correct clear pricing typos before confirming an order.",
+      `Delivery is automatically free across Bangladesh on eligible orders of ৳${freeMin} or more. Below ৳${freeMin}, delivery is ৳${settings.delivery_fee_in} inside Dhaka and ৳${settings.delivery_fee_out} outside Dhaka.`,
+      "Currently, we accept Cash on Delivery (COD) across Bangladesh. We reserve the right to correct clear pricing typos before confirming an order.",
     ],
   },
   {
@@ -48,7 +57,7 @@ const SECTIONS = [
     id: "delivery",
     title: "5. Delivery & Inspection",
     body: [
-      "Estimated delivery timelines will be shown at checkout once live courier integration is active (typically 1–2 business days inside Dhaka and 2–5 business days nationwide). Unexpected weather, strikes, or courier delays may extend timelines.",
+      "Estimated delivery times across Bangladesh are typically 1–2 business days inside Dhaka and 2–5 business days nationwide. Unexpected weather, traffic disruptions, or courier delays may extend timelines.",
       "Please inspect the sealed parcel and item count upon arrival before paying cash on delivery. Report visible damage, leakage, or missing items within 24 hours with a clear photo.",
     ],
   },
@@ -57,8 +66,8 @@ const SECTIONS = [
     title: "6. Returns, Exchanges & Refunds",
     body: [
       "Unused clothing, toys, nursery textiles, and travel gear with original tags and packaging intact may be returned or exchanged within 7 calendar days of delivery.",
-      "For hygiene and baby safety reasons, opened diaper packs, wipes, bath washes, shampoos, and personal-care items cannot be returned unless damaged, expired, defective, or incorrectly delivered.",
-      "Approved refunds for prepaid orders are issued back to the original payment method (or agreed mobile financial service) within 5–7 business days after inspection. Customers may cover return courier charges for change-of-mind returns; Twinkle covers charges for wrong or defective items.",
+      "For hygiene and baby safety reasons, opened or unsealed diaper packs, wipes, bath washes, shampoos, baby food, milk/formula items, and personal-care products cannot be returned unless damaged, expired, defective, or incorrectly delivered.",
+      "Approved refunds for eligible returns are issued via bKash, Nagad, or bank transfer within 5–7 business days after inspection. Customers may cover return courier charges for change-of-mind returns; Twinkle covers charges for wrong or defective items.",
     ],
   },
   {
@@ -79,10 +88,10 @@ const SECTIONS = [
   },
   {
     id: "privacy",
-    title: "9. Privacy & Browser Storage",
+    title: "9. Privacy & Data Handling",
     body: [
-      "In this preview build, your bag, saved wishlist, gift box draft, hospital checklist ticks, Grow With Me date, and demo orders stay strictly in your browser’s local storage.",
-      "Please review our Privacy Policy for full details on how information is handled now and once live checkout launches.",
+      "Your bag, saved wishlist, gift box draft, hospital checklist ticks, and Grow With Me date stay in your browser’s local storage. When you place an order, only the details required to fulfill delivery and generate your invoice are stored securely on our servers.",
+      "Private order confirmation and invoice links use opaque security tokens with masked phone numbers and addresses. Please review our Privacy Policy for full details.",
     ],
   },
   {
@@ -96,13 +105,26 @@ const SECTIONS = [
     id: "law",
     title: "11. Changes & Governing Law",
     body: [
-      "We may update these Terms & Conditions as Twinkle grows and launches live services. Updated versions will show a new “Last updated” date at the top of this page.",
+      "We may update these Terms & Conditions from time to time. Updated versions will show a new “Last updated” date at the top of this page.",
       "These Terms are governed by the laws of the People’s Republic of Bangladesh, including applicable digital commerce and consumer protection guidelines.",
     ],
   },
-] as const;
+  ] as const;
+}
 
-export default function TermsPage() {
+async function loadTermsSettings() {
+  try {
+    const db = await getDB();
+    return await getStoreSettings(db);
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export default async function TermsPage() {
+  const settings = await loadTermsSettings();
+  const SECTIONS = buildTermsSections(settings);
+  const freeMin = settings.free_delivery_min.toLocaleString("en-IN");
   return (
     <div className="max-w-[920px] mx-auto px-4 md:px-6 pt-8 pb-16">
       <nav aria-label="Breadcrumb" className="text-xs text-mute mb-5 flex items-center gap-1.5">
@@ -120,23 +142,25 @@ export default function TermsPage() {
           Terms &amp; Conditions
         </h1>
         <p className="mt-2 text-sm text-mute">
-          Last updated: 26 December 2026 &middot; Clear rules for using Twinkle in Bangladesh.
+          Last updated: 27 December 2026 &middot; Clear rules for using Twinkle in Bangladesh.
         </p>
       </header>
 
       {/* Calm key highlights strip */}
       <div className="mt-6 rounded-2xl bg-brand-soft border border-line p-4 sm:p-5 grid sm:grid-cols-3 gap-4 text-sm">
         <div>
-          <p className="font-bold text-ink">Free delivery ৳3,000+</p>
-          <p className="text-xs text-mute mt-0.5">৳60 Dhaka · ৳120 outside</p>
+          <p className="font-bold text-ink">Free delivery ৳{freeMin}+</p>
+          <p className="text-xs text-mute mt-0.5">
+            ৳{settings.delivery_fee_in} Dhaka · ৳{settings.delivery_fee_out} outside
+          </p>
         </div>
         <div>
           <p className="font-bold text-ink">7-day easy returns</p>
           <p className="text-xs text-mute mt-0.5">Unused items with original tags</p>
         </div>
         <div>
-          <p className="font-bold text-ink">Preview mode</p>
-          <p className="text-xs text-mute mt-0.5">No real charges processed yet</p>
+          <p className="font-bold text-ink">Secure ordering</p>
+          <p className="text-xs text-mute mt-0.5">Invoices &amp; private tracking links</p>
         </div>
       </div>
 
@@ -179,10 +203,34 @@ export default function TermsPage() {
 
           <div className="rounded-2xl bg-soft border border-line p-5 flex items-start gap-3 text-sm">
             <Stethoscope className="w-5 h-5 text-brand-cta shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-semibold text-ink">Questions or launch contact details</p>
-              <p className="text-mute leading-relaxed">
-                Business legal name, trade license (DBID/RJSC), registered Dhaka address, support phone, and email will be published here before live checkout opens. Also see our{" "}
+            <div className="space-y-1.5">
+              <p className="font-semibold text-ink">Questions &amp; merchant information</p>
+              <dl className="text-xs text-mute space-y-1">
+                <div>
+                  <span className="font-semibold text-ink">Store:</span>{" "}
+                  {settings.business_name.trim() || "Twinkle — Where Love Begins"}
+                </div>
+                {settings.business_dbid.trim() && (
+                  <div>
+                    <span className="font-semibold text-ink">DBID / Trade License:</span>{" "}
+                    {settings.business_dbid.trim()}
+                  </div>
+                )}
+                <div>
+                  <span className="font-semibold text-ink">Address:</span>{" "}
+                  {settings.business_address.trim() || "Dhaka, Bangladesh"}
+                </div>
+                {(settings.business_phone.trim() || settings.business_email.trim()) && (
+                  <div>
+                    <span className="font-semibold text-ink">Contact:</span>{" "}
+                    {[settings.business_phone.trim(), settings.business_email.trim()]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                )}
+              </dl>
+              <p className="text-mute leading-relaxed pt-1">
+                See also our{" "}
                 <Link href="/privacy" className="font-semibold text-brand-cta hover:underline">
                   Privacy Policy
                 </Link>{" "}

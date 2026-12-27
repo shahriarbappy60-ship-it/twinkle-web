@@ -58,15 +58,31 @@ function resolveCareExactStage(age: AgeFilterId, dob: string): number | null {
   return null;
 }
 
+function resolveCareProducts(
+  catalogProducts: CatalogProduct[],
+  ids: number[],
+  slugs?: string[]
+): CatalogProduct[] {
+  if (slugs && slugs.length > 0) {
+    const slugMap = new Map(catalogProducts.map((p) => [p.slug, p]));
+    return slugs
+      .map((slug) => slugMap.get(slug))
+      .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
+  }
+  const map = new Map(catalogProducts.map((p) => [p.id, p]));
+  return ids
+    .map((id) => map.get(id))
+    .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
+}
+
 function filterProductsByAge(
   catalogProducts: CatalogProduct[],
   ids: number[],
-  age: AgeFilterId
+  age: AgeFilterId,
+  fallbackAll = true,
+  slugs?: string[]
 ): CatalogProduct[] {
-  const map = new Map(catalogProducts.map((p) => [p.id, p]));
-  const all = ids
-    .map((id) => map.get(id))
-    .filter((p): p is CatalogProduct => Boolean(p));
+  const all = resolveCareProducts(catalogProducts, ids, slugs);
   if (age === "all") return all;
   const ageNum = Number(age);
   const filtered = all.filter((p) =>
@@ -74,7 +90,7 @@ function filterProductsByAge(
       ? p.minAge <= 4 && p.maxAge >= 3
       : p.minAge <= ageNum && p.maxAge >= ageNum
   );
-  return filtered.length > 0 ? filtered : all;
+  return filtered.length > 0 ? filtered : fallbackAll ? all : [];
 }
 
 export function CareDetailClient({
@@ -135,8 +151,14 @@ export function CareDetailClient({
   const toggleStep = (idx: number) => toggleCareStep(topic.slug, idx);
 
   const matchedProducts = liveAvailable
-    ? filterProductsByAge(activeProducts, topic.productIds, age)
+    ? filterProductsByAge(activeProducts, topic.productIds, age, true, topic.productSlugs)
     : [];
+  const activeStarterIds =
+    liveAvailable && age !== "all"
+      ? filterProductsByAge(activeProducts, topic.starterIds, age, false).map((p) => p.id)
+      : liveAvailable
+        ? filterProductsByAge(activeProducts, topic.starterIds, "all", false).map((p) => p.id)
+        : topic.starterIds;
   const pct = Math.round((doneSteps.length / topic.steps.length) * 100);
   const activeNote = age !== "all" ? topic.ageNotes[age] : undefined;
 
@@ -145,7 +167,7 @@ export function CareDetailClient({
       showToast({ message: "Live prices and stock unavailable" });
       return;
     }
-    const plan = resolveBulkAddPlan(activeProducts, topic.starterIds, {
+    const plan = resolveBulkAddPlan(activeProducts, activeStarterIds, {
       ageStage: resolveCareExactStage(age, dob),
       explicitSizes: pickedSizes,
     });
@@ -153,8 +175,8 @@ export function CareDetailClient({
       plan.ready,
       plan.ready.length > 0
         ? plan.skipped.length > 0
-          ? `Added ${plan.ready.length} basics (${plan.skipped.length} skipped)`
-          : `Added ${plan.ready.length} basics`
+          ? `Added ${plan.ready.length} ${plan.ready.length === 1 ? "basic" : "basics"} (${plan.skipped.length} skipped)`
+          : `Added ${plan.ready.length} ${plan.ready.length === 1 ? "basic" : "basics"}`
         : "No basics added — check size or stock"
     );
     setBulkReport({ added, skipped: plan.skipped });
@@ -388,6 +410,7 @@ export function CareDetailClient({
                 const soldOut = totalStock <= 0;
                 const multiSize = p.sizes.length > 1;
                 const pickerOpen = openPickerId === p.id;
+                const isBasic = topic.starterIds.includes(p.id);
                 return (
                   <li key={p.id} className="py-3">
                     <div className="flex items-center gap-3">
@@ -408,8 +431,13 @@ export function CareDetailClient({
                         >
                           {p.name}
                         </Link>
-                        <div className="flex items-center gap-2 mt-0.5">
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                           <Price amount={p.price} className="text-xs font-bold text-mute" />
+                          {isBasic && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10px] font-bold uppercase tracking-wide">
+                              Basic
+                            </span>
+                          )}
                           {soldOut && (
                             <span className="text-[10.5px] font-bold uppercase text-err">
                               Sold out
@@ -480,11 +508,11 @@ export function CareDetailClient({
 
           <button
             type="button"
-            disabled={!liveAvailable}
+            disabled={!liveAvailable || activeStarterIds.length === 0}
             onClick={addBasics}
             className="mt-4 w-full h-11 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold hover:bg-brand-cta-hover transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            Add basics to bag
+            Add basics to bag ({activeStarterIds.length})
           </button>
 
           {bulkReport && bulkReport.skipped.length > 0 && (

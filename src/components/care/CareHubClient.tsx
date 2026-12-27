@@ -30,11 +30,17 @@ function stageToFilter(stage: number | "invalid" | null): AgeFilterId {
 function productCountForAge(
   products: CatalogProduct[],
   ids: number[],
-  ageFilter: AgeFilterId
+  ageFilter: AgeFilterId,
+  slugs?: string[]
 ): number {
-  const prods = ids
-    .map((id) => products.find((p) => p.id === id))
-    .filter((p): p is CatalogProduct => Boolean(p));
+  const prods =
+    slugs && slugs.length > 0
+      ? slugs
+          .map((slug) => products.find((p) => p.slug === slug))
+          .filter((p): p is CatalogProduct => Boolean(p && !p.isBms))
+      : ids
+          .map((id) => products.find((p) => p.id === id))
+          .filter((p): p is CatalogProduct => Boolean(p && !p.isBms));
   if (ageFilter === "all") return prods.length;
   const ageNum = Number(ageFilter);
   const matching = prods.filter((p) =>
@@ -127,7 +133,9 @@ export function CareHubClient() {
       <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
         {CARE_TOPICS.map((topic) => {
           const href = age === "all" ? `/care/${topic.slug}` : `/care/${topic.slug}?a=${age}`;
-          const prodCount = loaded ? productCountForAge(products, topic.productIds, age) : null;
+          const prodCount = loaded
+            ? productCountForAge(products, topic.productIds, age, topic.productSlugs)
+            : null;
           const ageSnippet =
             age !== "all" ? topic.ageNotes[age] : undefined;
 

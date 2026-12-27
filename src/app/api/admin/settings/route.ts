@@ -1,6 +1,7 @@
-import { requireAdmin } from "@/lib/auth";
+import { assertSameOrigin, requireAdmin } from "@/lib/auth";
 import { settingsSchema } from "@/lib/cms-validation";
 import { getDB, getStoreSettings, jsonError } from "@/lib/db";
+import { normalizeWhatsAppNumber } from "@/lib/format";
 
 export async function GET() {
   const authErr = await requireAdmin();
@@ -17,6 +18,8 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  const originErr = assertSameOrigin(req);
+  if (originErr) return originErr;
   const authErr = await requireAdmin();
   if (authErr) return authErr;
 
@@ -28,7 +31,17 @@ export async function PUT(req: Request) {
     }
 
     const db = await getDB();
-    const entries = Object.entries(parsed.data) as [string, string | number][];
+    const normalizedData: Record<string, string | number> = {};
+    for (const [key, val] of Object.entries(parsed.data)) {
+      if (val === undefined) continue;
+      if (key === "whatsapp_number" && typeof val === "string") {
+        normalizedData[key] = normalizeWhatsAppNumber(val);
+      } else {
+        normalizedData[key] = val;
+      }
+    }
+
+    const entries = Object.entries(normalizedData);
     const statements = entries.map(([key, val]) =>
       db
         .prepare(
@@ -38,7 +51,9 @@ export async function PUT(req: Request) {
         )
         .bind(key, String(val))
     );
-    await db.batch(statements);
+    if (statements.length > 0) {
+      await db.batch(statements);
+    }
 
     return Response.json(
       { settings: await getStoreSettings(db) },

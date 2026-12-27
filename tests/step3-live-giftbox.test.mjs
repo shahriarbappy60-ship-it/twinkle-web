@@ -99,6 +99,10 @@ function createSeededDb() {
   sqlite.exec(readMigration("0003_media.sql"));
   sqlite.exec(readMigration("0004_step2_variants_orders.sql"));
   sqlite.exec(readMigration("0005_step3_gift_ribbon.sql"));
+  sqlite.exec(readMigration("0006_step4_rate_limits.sql"));
+  sqlite.exec(readMigration("0007_step5_invoices.sql"));
+  sqlite.exec(readMigration("0008_nutrition_category.sql"));
+  sqlite.exec(readMigration("0009_compliance_indexes_and_nutrition.sql"));
   return { sqlite, d1: createD1Shim(sqlite) };
 }
 
@@ -130,13 +134,17 @@ const routeMocks = {
         env: {
           DB: activeD1,
           ADMIN_PASSWORD: "test-password",
-          SESSION_SECRET: "test-session-secret",
+          SESSION_SECRET: "test-session-secret-0123456789abcdef0123",
         },
       };
     },
   },
   "@/lib/auth": {
+    assertSameOrigin: () => null,
     requireAdmin: async () => authBlock,
+  },
+  "@/lib/turnstile": {
+    verifyTurnstileToken: async () => ({ ok: true, status: 200 }),
   },
 };
 
@@ -152,16 +160,24 @@ const { PATCH: patchAdminProduct } = loadTsModule(
 );
 const catalogStoreMod = loadTsModule("src/store/useCatalogStore.ts");
 const { useCatalogStore, getLiveProductById } = catalogStoreMod;
-const { useTwinkleStore, makeCartKey, parseCartKey } = loadTsModule(
+const { useTwinkleStore, makeCartKey } = loadTsModule(
   "src/store/useTwinkleStore.ts",
   { "./useCatalogStore": catalogStoreMod }
 );
 
 function jsonReq(url, method, body) {
+  const payload =
+    body &&
+    typeof body === "object" &&
+    method === "POST" &&
+    url.includes("/api/orders") &&
+    !("turnstileToken" in body)
+      ? { turnstileToken: "test-turnstile-token", ...body }
+      : body;
   return new Request(url, {
     method,
     headers: { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: payload === undefined ? undefined : JSON.stringify(payload),
   });
 }
 

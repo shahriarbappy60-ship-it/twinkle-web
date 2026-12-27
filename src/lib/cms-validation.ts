@@ -3,12 +3,31 @@ import { normalizeBDPhone } from "./format";
 
 export const CATEGORY_VALUES = [
   "Clothing",
-  "Diapering",
-  "Bath",
-  "Toys",
+  "Care",
+  "Nutrition",
   "Nursery",
+  "Toys",
   "Travel",
 ] as const;
+
+function isValidIsoDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const [y, m, d] = val.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+const optionalExpiryDateSchema = z
+  .union([z.string().trim(), z.null()])
+  .transform((v) => (v && v.length > 0 ? v : null))
+  .refine((v) => v === null || isValidIsoDate(v), {
+    message: "Expiry date must be in YYYY-MM-DD format",
+  })
+  .optional();
 
 export const RIBBON_VALUES = [
   "indigo",
@@ -102,7 +121,7 @@ const safeImageUrl = z
   .trim()
   .min(1, "Image URL is required")
   .refine(
-    (v) => v.startsWith("/") || v.startsWith("https://") || v.startsWith("http://"),
+    (v) => (v.startsWith("/") && !v.startsWith("//")) || v.startsWith("https://"),
     "Use a relative path (e.g. /products/p1.jpg) or an https:// URL"
   );
 
@@ -112,11 +131,22 @@ export const variantInputSchema = z.object({
   stock: z.coerce.number().int().min(0, "Stock cannot be negative").max(100000),
 });
 
-function hasUniqueSizes(variants: { size: string }[] | undefined): boolean {
+function hasUniqueVariants(variants: { size: string }[] | undefined): boolean {
   if (!variants) return true;
   const seen = new Set<string>();
   for (const v of variants) {
     const key = v.size.trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
+function hasUniqueSizeStrings(sizes: string[] | undefined): boolean {
+  if (!sizes) return true;
+  const seen = new Set<string>();
+  for (const s of sizes) {
+    const key = s.trim().toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
   }
@@ -148,6 +178,9 @@ export const productInputSchema = z
     description: z.string().trim().max(800).default(""),
     image: safeImageUrl,
     gallery: z.array(safeImageUrl).max(8).optional().default([]),
+    netWeight: z.string().trim().max(40).optional().default(""),
+    expiryDate: optionalExpiryDateSchema,
+    isBms: z.boolean().optional().default(false),
     featured: z.boolean().default(false),
     active: z.boolean().default(true),
     sortOrder: z.coerce.number().int().min(0).max(10000).optional().default(100),
@@ -156,10 +189,24 @@ export const productInputSchema = z
     message: "Max age must be greater than or equal to min age",
     path: ["maxAge"],
   })
-  .refine((data) => hasUniqueSizes(data.variants), {
+  .refine((data) => hasUniqueVariants(data.variants), {
     message: "Variant size names must be unique",
     path: ["variants"],
-  });
+  })
+  .refine((data) => hasUniqueSizeStrings(data.sizes), {
+    message: "Size names must be unique",
+    path: ["sizes"],
+  })
+  .refine(
+    (data) =>
+      data.isBms ||
+      data.compareAtPrice == null ||
+      data.compareAtPrice > data.price,
+    {
+      message: "Original price must be higher than selling price",
+      path: ["compareAtPrice"],
+    }
+  );
 
 export const productPatchSchema = z
   .object({
@@ -170,6 +217,7 @@ export const productPatchSchema = z
       .min(1)
       .max(80)
       .transform((v) => slugifyProduct(v))
+      .pipe(z.string().min(1, "Enter a valid slug"))
       .optional(),
     category: z.enum(CATEGORY_VALUES).optional(),
     price: z.coerce.number().int().min(1).max(500000).optional(),
@@ -187,6 +235,9 @@ export const productPatchSchema = z
     description: z.string().trim().max(800).optional(),
     image: safeImageUrl.optional(),
     gallery: z.array(safeImageUrl).max(8).optional(),
+    netWeight: z.string().trim().max(40).optional(),
+    expiryDate: optionalExpiryDateSchema,
+    isBms: z.boolean().optional(),
     featured: z.boolean().optional(),
     active: z.boolean().optional(),
     sortOrder: z.coerce.number().int().min(0).max(10000).optional(),
@@ -196,34 +247,71 @@ export const productPatchSchema = z
       d.minAge === undefined || d.maxAge === undefined || d.maxAge >= d.minAge,
     { message: "Max age must be greater than or equal to min age", path: ["maxAge"] }
   )
-  .refine((d) => hasUniqueSizes(d.variants), {
+  .refine((d) => hasUniqueVariants(d.variants), {
     message: "Variant size names must be unique",
     path: ["variants"],
-  });
+  })
+  .refine((d) => hasUniqueSizeStrings(d.sizes), {
+    message: "Size names must be unique",
+    path: ["sizes"],
+  })
+  .refine(
+    (d) =>
+      d.isBms === true ||
+      d.compareAtPrice == null ||
+      d.price === undefined ||
+      d.compareAtPrice > d.price,
+    {
+      message: "Original price must be higher than selling price",
+      path: ["compareAtPrice"],
+    }
+  );
 
 export const createOrderSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
-  name: z.string().trim().min(2, "Enter your full name").max(120),
+  turnstileToken: z
+    .string({ error: "Please complete human verification" })
+    .trim()
+    .min(1, "Please complete human verification")
+    .max(2048),
+  name: z
+    .string({ error: "Enter your full name" })
+    .trim()
+    .min(2, "Enter your full name")
+    .max(120, "Name is too long"),
   phone: z
-    .string()
+    .string({ error: "Enter a valid 11-digit BD mobile number" })
     .transform((v) => normalizeBDPhone(v))
     .refine((v) => /^01[3-9]\d{8}$/.test(v), "Enter a valid 11-digit BD mobile number"),
-  addr: z.string().trim().min(10, "Enter your full address").max(400),
-  area: z.enum(["in", "out"]),
-  pay: z.enum(["Cash on delivery", "bKash (demo)", "Nagad (demo)", "Card (demo)", "bKash", "Nagad", "Card"]),
+  addr: z
+    .string({ error: "Enter your full address" })
+    .trim()
+    .min(10, "Enter your full address")
+    .max(400, "Address is too long"),
+  area: z.enum(["in", "out"], {
+    error: "Select a delivery area (Inside or Outside Dhaka)",
+  }),
+  pay: z.enum(["Cash on delivery"], {
+    error: "Cash on delivery is the only supported payment method",
+  }),
   giftRibbon: z.enum(["", ...RIBBON_VALUES]).optional().default(""),
-  giftNote: z.string().trim().max(240).optional().default(""),
+  giftNote: z.string().trim().max(240, "Gift note is too long").optional().default(""),
   items: z
     .array(
       z.object({
-        productId: z.coerce.number().int().positive(),
+        productId: z.coerce.number().int().positive("Invalid product"),
         size: z.string().trim().max(40).optional().default(""),
-        qty: z.coerce.number().int().min(1).max(50),
+        qty: z.coerce
+          .number({ error: "Enter a valid quantity" })
+          .int("Quantity must be a whole number")
+          .min(1, "Quantity must be at least 1")
+          .max(50, "Maximum 50 per item"),
         isGift: z.boolean().optional().default(false),
-      })
+      }),
+      { error: "Bag is empty" }
     )
     .min(1, "Bag is empty")
-    .max(30),
+    .max(30, "Maximum 30 different items per order"),
 });
 
 export const orderPatchSchema = z.object({
@@ -240,6 +328,16 @@ export const settingsSchema = z.object({
   delivery_fee_out: z.coerce.number().int().min(0).max(5000),
   whatsapp_number: z.string().trim().max(24).default(""),
   shop_notice: z.string().trim().max(180).default(""),
+  business_name: z.string().trim().max(120).optional(),
+  business_address: z.string().trim().max(280).optional(),
+  business_phone: z.string().trim().max(32).optional(),
+  business_email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid business email")
+    .optional(),
+  business_dbid: z.string().trim().max(64).optional(),
 });
 
 export const loginSchema = z.object({
