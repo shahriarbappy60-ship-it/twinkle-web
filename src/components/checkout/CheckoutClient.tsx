@@ -259,7 +259,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="rounded-3xl bg-surface border border-line p-6 shadow-[var(--shadow-xs)] space-y-4"
+            className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)] space-y-4"
           >
             <div>
               <label htmlFor="co-name" className="block text-xs font-bold uppercase tracking-wider text-mute mb-1.5">
@@ -272,7 +272,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
                 aria-invalid={Boolean(errors.name)}
                 placeholder="Nusrat Jahan"
                 autoComplete="name"
-                className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
+                className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
               />
               {errors.name && <p className="text-xs font-semibold text-err mt-1">{errors.name}</p>}
             </div>
@@ -289,7 +289,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
                 placeholder="017XXXXXXXX"
                 inputMode="tel"
                 autoComplete="tel"
-                className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
+                className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
               />
               {errors.phone && <p className="text-xs font-semibold text-err mt-1">{errors.phone}</p>}
             </div>
@@ -305,7 +305,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
                 onChange={(e) => setAddr(e.target.value)}
                 aria-invalid={Boolean(errors.addr)}
                 placeholder="House, road, area, district"
-                className="w-full p-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
+                className="w-full p-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta aria-[invalid=true]:border-err"
               />
               {errors.addr && <p className="text-xs font-semibold text-err mt-1">{errors.addr}</p>}
             </div>
@@ -318,7 +318,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
                 id="co-area"
                 value={area}
                 onChange={(e) => setArea(e.target.value as "in" | "out")}
-                className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
               >
                 <option value="in">
                   Inside Dhaka ({sub >= settings.free_delivery_min ? "Free" : `৳${settings.delivery_fee_in}`})
@@ -415,7 +415,7 @@ export function CheckoutClient({ turnstileSiteKey }: { turnstileSiteKey: string 
             </button>
           </form>
 
-          <aside className="lg:sticky lg:top-24 rounded-3xl bg-surface border border-line p-6 shadow-[var(--shadow-xs)]">
+          <aside className="lg:sticky lg:top-24 rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)]">
             <h2 className="font-display font-semibold text-lg mb-4">Summary</h2>
             <ul className="space-y-3 mb-4">
               {items.map((it) => (

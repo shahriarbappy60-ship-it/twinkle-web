@@ -50,15 +50,15 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="max-w-[420px] mx-auto px-4 pt-16 pb-20">
-      <div className="rounded-[2rem] bg-surface border border-line p-8 shadow-[var(--shadow-sm)]">
+    <div className="max-w-[420px] mx-auto px-4 pt-10 sm:pt-16 pb-16 sm:pb-20">
+      <div className="rounded-[1.75rem] sm:rounded-[2rem] bg-surface border border-line p-6 sm:p-8 shadow-[var(--shadow-sm)]">
         <div className="flex items-center gap-3 mb-6">
           <img
             src="/brand/twinkle-mark.png"
             alt="Twinkle"
-            className="w-11 h-11 rounded-2xl object-cover shadow-[var(--shadow-xs)]"
+            className="w-11 h-11 rounded-2xl object-cover shadow-[var(--shadow-xs)] shrink-0"
           />
-          <div>
+          <div className="min-w-0">
             <h1 className="font-display font-semibold text-2xl leading-tight">
               Twinkle CMS
             </h1>
@@ -84,7 +84,7 @@ export default function AdminLoginPage() {
                 required
                 autoComplete="current-password"
                 placeholder="Enter your admin secret"
-                className="w-full h-12 pl-10 pr-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                className="w-full h-12 pl-10 pr-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
               />
             </div>
           </div>

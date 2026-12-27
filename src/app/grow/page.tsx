@@ -40,7 +40,7 @@ export default function GrowPage() {
           Add a birth date or due date to match essentials.
         </p>
 
-        <div className="rounded-3xl bg-surface border border-line p-6 shadow-[var(--shadow-xs)]">
+        <div className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)]">
           <input
             type="date"
             value={mounted ? dob : ""}
@@ -48,7 +48,7 @@ export default function GrowPage() {
             max="2030-12-31"
             onChange={(e) => setDob(e.target.value)}
             aria-label="Birth date or due date"
-            className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+            className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
           />
           <div className="mt-3 flex items-center justify-between gap-2 text-xs text-mute">
             <span className="inline-flex items-center gap-1.5">
@@ -67,7 +67,7 @@ export default function GrowPage() {
 
           {activeIdx !== null && (
             <>
-              <div className="mt-7 grid grid-cols-6 gap-1.5">
+              <div className="mt-6 grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-1.5">
                 {AGES.map((lbl, i) => (
                   <div
                     key={lbl}

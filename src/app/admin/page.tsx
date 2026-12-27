@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Package, Plus, ShoppingBag, TrendingUp } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  ChevronRight,
+  Package,
+  Plus,
+  ShoppingBag,
+  TrendingUp,
+} from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Price } from "@/components/ui/price";
 
@@ -49,6 +57,7 @@ export default function AdminOverviewPage() {
       label: "Pending Orders",
       value: data ? String(data.stats.pendingOrders) : "—",
       hint: data ? `${data.stats.totalOrders} total` : "",
+      href: "/admin/orders?status=pending",
       icon: ShoppingBag,
       tone: "text-brand-cta bg-brand-soft",
     },
@@ -58,6 +67,7 @@ export default function AdminOverviewPage() {
       hint: data
         ? `Paid: ৳${(data.stats.collectedRevenue ?? 0).toLocaleString("en-IN")}`
         : "Excl. cancelled/refunded",
+      href: "/admin/revenue",
       icon: TrendingUp,
       tone: "text-ok bg-ok/10",
     },
@@ -65,6 +75,7 @@ export default function AdminOverviewPage() {
       label: "Active Products",
       value: data ? String(data.stats.activeProducts) : "—",
       hint: data ? `${data.stats.totalProducts} total in D1` : "",
+      href: "/admin/products?status=active",
       icon: Package,
       tone: "text-brand-cta bg-brand-soft",
     },
@@ -72,6 +83,7 @@ export default function AdminOverviewPage() {
       label: "Low Stock (≤5)",
       value: data ? String(data.stats.lowStockCount) : "—",
       hint: data ? `${data.stats.outOfStockCount} out of stock` : "",
+      href: "/admin/products?status=low",
       icon: AlertTriangle,
       tone: "text-err bg-err/10",
     },
@@ -80,10 +92,10 @@ export default function AdminOverviewPage() {
   return (
     <AdminShell
       title="Overview"
-      subtitle="Live store summary from Cloudflare D1"
+      subtitle="Tap any card to open its view or report"
       action={
         <Link
-          href="/admin/products"
+          href="/admin/products?new=1"
           className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-cta-hover transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4 shrink-0" /> Add product
@@ -100,19 +112,23 @@ export default function AdminOverviewPage() {
         {cards.map((c) => {
           const Icon = c.icon;
           return (
-            <div
+            <Link
               key={c.label}
-              className="min-w-0 rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-5 shadow-[var(--shadow-xs)]"
+              href={c.href}
+              className="group min-w-0 rounded-2xl sm:rounded-3xl bg-surface border border-line hover:border-brand-cta/50 p-4 sm:p-5 shadow-[var(--shadow-xs)] transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-brand-cta"
             >
-              <span className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl grid place-items-center mb-2.5 sm:mb-3 ${c.tone}`}>
-                <Icon className="w-4 h-4" />
-              </span>
+              <div className="flex items-start justify-between gap-2 mb-2.5 sm:mb-3">
+                <span className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl grid place-items-center shrink-0 ${c.tone}`}>
+                  <Icon className="w-4 h-4" />
+                </span>
+                <ArrowUpRight className="w-4 h-4 text-mute/60 group-hover:text-brand-cta transition-colors shrink-0" />
+              </div>
               <p className="text-[11.5px] sm:text-xs font-semibold text-mute truncate">{c.label}</p>
               <p className="font-display font-semibold text-xl sm:text-2xl mt-1 tabular-nums truncate">
                 {c.value}
               </p>
               {c.hint && <p className="text-[10.5px] sm:text-[11px] text-mute mt-0.5 truncate">{c.hint}</p>}
-            </div>
+            </Link>
           );
         })}
       </div>
@@ -130,20 +146,28 @@ export default function AdminOverviewPage() {
           ) : (
             <ul className="divide-y divide-line">
               {data.recentOrders.map((o) => (
-                <li key={o.id} className="py-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">
-                      {o.invoice_no ? `${o.invoice_no} · ` : `TW-${o.order_no} · `}
-                      {o.customer_name}
-                    </p>
-                    <p className="text-xs text-mute tabular-nums truncate">{o.phone}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <Price amount={o.total} className="text-sm font-bold block" />
-                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-soft text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wide text-mute">
-                      {o.status}
-                    </span>
-                  </div>
+                <li key={o.id}>
+                  <Link
+                    href={`/admin/orders?open=${o.id}`}
+                    className="py-3 -mx-2 px-2 rounded-2xl flex items-center justify-between gap-3 hover:bg-soft/60 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold truncate">
+                        {o.invoice_no ? `${o.invoice_no} · ` : `TW-${o.order_no} · `}
+                        {o.customer_name}
+                      </p>
+                      <p className="text-xs text-mute tabular-nums truncate">{o.phone}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <Price amount={o.total} className="text-sm font-bold block" />
+                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-soft text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wide text-mute">
+                          {o.status}
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-mute/60 shrink-0" />
+                    </div>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -153,7 +177,7 @@ export default function AdminOverviewPage() {
         <section className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-5 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
             <h2 className="font-display font-semibold text-base sm:text-lg">Stock watch</h2>
-            <Link href="/admin/products" className="text-xs font-semibold text-brand-cta hover:underline whitespace-nowrap">
+            <Link href="/admin/products?status=low" className="text-xs font-semibold text-brand-cta hover:underline whitespace-nowrap">
               Manage →
             </Link>
           </div>
@@ -162,27 +186,33 @@ export default function AdminOverviewPage() {
           ) : (
             <ul className="divide-y divide-line">
               {data.lowStock.map((p) => (
-                <li key={p.id} className="py-2.5 flex items-center gap-3">
-                  <img
-                    src={p.image_url}
-                    alt={p.name}
-                    className="w-10 h-10 rounded-xl object-cover bg-soft shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold truncate">{p.name}</p>
-                    <p className="text-xs text-mute truncate">{p.category}</p>
-                  </div>
-                  <span
-                    className={
-                      p.stock === 0
-                        ? "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-err/10 text-err text-xs font-bold tabular-nums"
-                        : p.stock <= 5
-                          ? "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-err/10 text-err text-xs font-bold tabular-nums"
-                          : "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-soft text-ink text-xs font-bold tabular-nums"
-                    }
+                <li key={p.id}>
+                  <Link
+                    href={`/admin/products?edit=${p.id}`}
+                    className="py-2.5 -mx-2 px-2 rounded-2xl flex items-center gap-3 hover:bg-soft/60 transition-colors"
                   >
-                    {p.stock} left
-                  </span>
+                    <img
+                      src={p.image_url}
+                      alt={p.name}
+                      className="w-10 h-10 rounded-xl object-cover bg-soft shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold truncate">{p.name}</p>
+                      <p className="text-xs text-mute truncate">{p.category}</p>
+                    </div>
+                    <span
+                      className={
+                        p.stock === 0
+                          ? "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-err/10 text-err text-xs font-bold tabular-nums"
+                          : p.stock <= 5
+                            ? "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-err/10 text-err text-xs font-bold tabular-nums"
+                            : "shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-soft text-ink text-xs font-bold tabular-nums"
+                      }
+                    >
+                      {p.stock} left
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-mute/60 shrink-0" />
+                  </Link>
                 </li>
               ))}
             </ul>

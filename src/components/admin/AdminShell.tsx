@@ -9,6 +9,7 @@ import {
   Package,
   Settings,
   ShoppingBag,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/admin/revenue", label: "Revenue", icon: TrendingUp },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
@@ -97,9 +99,35 @@ export function AdminShell({
   }
 
   return (
-    <div className="max-w-[1260px] mx-auto px-4 md:px-6 py-6 md:py-8">
-      <div className="flex flex-col md:flex-row gap-6 md:gap-8">
-        <aside className="md:w-[220px] shrink-0">
+    <div className="max-w-[1260px] mx-auto md:px-6 md:py-8">
+      {/* Mobile sticky top bar */}
+      <header className="md:hidden sticky top-0 z-30 h-14 px-4 bg-bg/90 backdrop-blur-md border-b border-line flex items-center justify-between gap-3">
+        <Link href="/admin" className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/brand/twinkle-mark.png"
+            alt="Twinkle"
+            className="w-8 h-8 rounded-xl object-cover shrink-0 shadow-[var(--shadow-xs)]"
+          />
+          <div className="min-w-0">
+            <p className="font-display font-semibold text-sm leading-tight truncate">
+              Twinkle CMS
+            </p>
+            <p className="text-[10.5px] text-mute leading-tight">Admin panel</p>
+          </div>
+        </Link>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="h-9 px-3 rounded-full bg-soft text-xs font-semibold text-mute hover:bg-err/10 hover:text-err inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+          aria-label="Sign out"
+        >
+          <LogOut className="w-3.5 h-3.5" /> Sign out
+        </button>
+      </header>
+
+      <div className="flex flex-col md:flex-row md:gap-8">
+        {/* Desktop sidebar */}
+        <aside className="hidden md:block md:w-[220px] shrink-0">
           <div className="md:sticky md:top-8 rounded-3xl bg-surface border border-line p-3 shadow-[var(--shadow-xs)]">
             <div className="px-3 pt-2 pb-3 mb-2 border-b border-line flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -117,7 +145,7 @@ export function AdminShell({
               </div>
             </div>
 
-            <nav aria-label="Admin navigation" className="flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0">
+            <nav aria-label="Admin navigation" className="flex flex-col gap-1">
               {NAV_ITEMS.map((item) => {
                 const active =
                   item.href === "/admin"
@@ -142,7 +170,7 @@ export function AdminShell({
               })}
             </nav>
 
-            <div className="hidden md:flex flex-col gap-1 mt-3 pt-3 border-t border-line">
+            <div className="flex flex-col gap-1 mt-3 pt-3 border-t border-line">
               <button
                 type="button"
                 onClick={handleLogout}
@@ -154,30 +182,58 @@ export function AdminShell({
           </div>
         </aside>
 
-        <div className="flex-1 min-w-0 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="font-display font-semibold text-2xl md:text-3xl tracking-tight">
+        {/* Main content */}
+        <main className="flex-1 min-w-0 px-4 md:px-0 pt-5 md:pt-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0 space-y-5 md:space-y-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="font-display font-semibold text-2xl md:text-3xl tracking-tight leading-tight">
                 {title}
               </h1>
-              {subtitle && <p className="text-sm text-mute mt-0.5">{subtitle}</p>}
+              {subtitle && <p className="text-xs sm:text-sm text-mute mt-0.5 leading-snug">{subtitle}</p>}
             </div>
-            <div className="flex items-center gap-2">
-              {action}
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="md:hidden h-9 px-3 rounded-full bg-soft text-xs font-semibold text-mute inline-flex items-center gap-1.5 cursor-pointer"
-                aria-label="Sign out"
-              >
-                <LogOut className="w-3.5 h-3.5" /> Sign out
-              </button>
-            </div>
+            {action && <div className="shrink-0">{action}</div>}
           </div>
 
           {children}
-        </div>
+        </main>
       </div>
+
+      {/* Mobile fixed bottom navigation */}
+      <nav
+        aria-label="Admin mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-bg/92 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-[62px]">
+          {NAV_ITEMS.map((item) => {
+            const active =
+              item.href === "/admin"
+                ? pathname === "/admin"
+                : pathname.startsWith(item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold transition-colors px-0.5",
+                  active ? "text-brand-cta" : "text-mute hover:text-ink"
+                )}
+              >
+                <span
+                  className={cn(
+                    "w-9 h-7 rounded-full grid place-items-center transition-colors",
+                    active ? "bg-brand-soft" : "bg-transparent"
+                  )}
+                >
+                  <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.2 : 1.8} />
+                </span>
+                <span className="leading-none truncate max-w-full">{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

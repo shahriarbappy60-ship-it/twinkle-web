@@ -183,14 +183,14 @@ export function TrackClient() {
 
       <form
         onSubmit={onSubmit}
-        className="rounded-3xl bg-surface border border-line p-6 shadow-[var(--shadow-xs)] space-y-4"
+        className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)] space-y-4"
       >
         <input
           value={orderNo}
           onChange={(e) => setOrderNo(e.target.value)}
           placeholder="Order number (e.g. TW-123456)"
           aria-label="Order number"
-          className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+          className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
         />
         <input
           value={phone}
@@ -198,7 +198,7 @@ export function TrackClient() {
           placeholder="Mobile number"
           inputMode="tel"
           aria-label="Mobile number"
-          className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+          className="w-full h-12 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
         />
         {error && <p className="text-xs font-semibold text-err">{error}</p>}
         <button
@@ -211,7 +211,7 @@ export function TrackClient() {
       </form>
 
       {found && (
-        <div className="mt-6 rounded-3xl bg-surface border border-line p-6 shadow-[var(--shadow-xs)]">
+        <div className="mt-6 rounded-2xl sm:rounded-3xl bg-surface border border-line p-4 sm:p-6 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between">
             <div>
               <p className="font-display font-semibold text-lg tabular-nums">
@@ -258,7 +258,7 @@ export function TrackClient() {
                     >
                       {done ? <FootprintMark className="w-4 h-4" /> : i + 1}
                     </span>
-                    <span className={done ? "text-[11px] font-bold" : "text-[11px] text-mute"}>
+                    <span className={done ? "text-[10.5px] sm:text-[11px] font-bold leading-tight" : "text-[10.5px] sm:text-[11px] text-mute leading-tight"}>
                       {step.label}
                     </span>
                   </div>
@@ -270,9 +270,9 @@ export function TrackClient() {
           {found.items && found.items.length > 0 && (
             <ul className="mt-5 pt-4 border-t border-line space-y-1.5 text-xs">
               {found.items.map((it, idx) => (
-                <li key={idx} className="flex items-center justify-between gap-2">
-                  <span className="truncate flex items-center gap-1.5">
-                    <span>
+                <li key={idx} className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 flex flex-wrap items-center gap-1.5">
+                    <span className="break-words">
                       {it.qty}&times; {it.name}
                       {it.size ? ` (${it.size})` : ""}
                     </span>

@@ -210,7 +210,7 @@ export function ShopClient() {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed top-0 right-0 bottom-0 z-50 w-full max-w-[360px] bg-surface border-l border-line shadow-[var(--shadow-lg)] p-6 flex flex-col gap-6"
+              className="fixed top-0 right-0 bottom-0 z-50 w-full max-w-[360px] h-[100dvh] overflow-y-auto bg-surface border-l border-line shadow-[var(--shadow-lg)] p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-5 sm:gap-6"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-display font-semibold text-xl">Filter</h2>
@@ -234,7 +234,7 @@ export function ShopClient() {
                   value={q}
                   onChange={(e) => updateParams({ q: e.target.value })}
                   placeholder="cotton, towel, bunny..."
-                  className="mt-2 w-full h-11 px-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+                  className="mt-2 w-full h-11 px-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
                 />
               </div>
 

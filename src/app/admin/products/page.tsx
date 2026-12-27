@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Edit2, Minus, Plus, Search, Star, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ProductFormDrawer } from "@/components/admin/ProductFormDrawer";
@@ -18,6 +18,43 @@ export default function AdminProductsPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<AdminProductDTO | null>(null);
   const [feedback, setFeedback] = useState("");
+  const pendingEditIdRef = useRef<number | null>(null);
+  const queryAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (queryAppliedRef.current) return;
+    queryAppliedRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const st = params.get("status");
+    if (st === "active" || st === "draft" || st === "low" || st === "all") {
+      setStatus(st);
+    }
+    const cat = params.get("category");
+    if (cat && CATEGORY_VALUES.includes(cat as (typeof CATEGORY_VALUES)[number])) {
+      setCategory(cat);
+    }
+    if (params.get("new") === "1") {
+      setEditing(null);
+      setDrawerOpen(true);
+    }
+    const editRaw = params.get("edit");
+    if (editRaw) {
+      const editId = Number(editRaw);
+      if (Number.isInteger(editId) && editId > 0) {
+        pendingEditIdRef.current = editId;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pendingEditIdRef.current || products.length === 0) return;
+    const match = products.find((p) => p.id === pendingEditIdRef.current);
+    if (match) {
+      setEditing(match);
+      setDrawerOpen(true);
+      pendingEditIdRef.current = null;
+    }
+  }, [products]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -90,9 +127,9 @@ export default function AdminProductsPage() {
             setEditing(null);
             setDrawerOpen(true);
           }}
-          className="h-10 px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-cta-hover transition-colors cursor-pointer"
+          className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-cta-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Plus className="w-4 h-4" /> Add product
+          <Plus className="w-4 h-4 shrink-0" /> Add product
         </button>
       }
     >
@@ -103,22 +140,22 @@ export default function AdminProductsPage() {
       )}
 
       {/* Filters */}
-      <div className="rounded-3xl bg-surface border border-line p-4 shadow-[var(--shadow-xs)] space-y-3">
-        <div className="flex flex-col sm:flex-row gap-3">
+      <div className="rounded-2xl sm:rounded-3xl bg-surface border border-line p-3.5 sm:p-4 shadow-[var(--shadow-xs)] space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-mute absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search products, slug, material..."
-              className="w-full h-10 pl-10 pr-4 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+              className="w-full h-11 sm:h-10 pl-10 pr-4 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
             />
           </div>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             aria-label="Filter by aisle"
-            className="h-10 px-3 rounded-2xl bg-soft border border-line text-sm outline-none focus:border-brand-cta"
+            className="w-full sm:w-auto h-11 sm:h-10 px-3 rounded-2xl bg-soft border border-line text-base sm:text-sm outline-none focus:border-brand-cta"
           >
             <option value="All">All aisles</option>
             {CATEGORY_VALUES.map((c) => (
@@ -129,7 +166,7 @@ export default function AdminProductsPage() {
           </select>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {(
             [
               ["all", "All"],
@@ -143,7 +180,7 @@ export default function AdminProductsPage() {
               type="button"
               onClick={() => setStatus(val)}
               className={cn(
-                "h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors",
+                "h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors",
                 status === val
                   ? "bg-brand-cta text-brand-cta-ink"
                   : "bg-soft text-mute hover:text-ink"
@@ -155,116 +192,124 @@ export default function AdminProductsPage() {
         </div>
       </div>
 
-      {/* Table */}
-      <div className="rounded-3xl bg-surface border border-line shadow-[var(--shadow-xs)] overflow-hidden">
+      {/* Responsive Product List: Mobile Cards + Desktop Table */}
+      <div className="rounded-2xl sm:rounded-3xl bg-surface border border-line shadow-[var(--shadow-xs)] overflow-hidden">
         {loading ? (
           <p className="py-12 text-center text-sm text-mute">Loading products...</p>
         ) : products.length === 0 ? (
           <p className="py-12 text-center text-sm text-mute">No matching products found.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-soft/70 text-[11px] uppercase tracking-wider text-mute border-b border-line">
-                <tr>
-                  <th className="text-left px-4 py-3 font-bold">Product</th>
-                  <th className="text-left px-3 py-3 font-bold">Aisle</th>
-                  <th className="text-left px-3 py-3 font-bold">Price</th>
-                  <th className="text-left px-3 py-3 font-bold">Stock</th>
-                  <th className="text-center px-3 py-3 font-bold">Featured</th>
-                  <th className="text-center px-3 py-3 font-bold">Live</th>
-                  <th className="text-right px-4 py-3 font-bold">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {products.map((p) => {
-                  const multiSize = (p.variants?.length ?? 0) > 1;
-                  return (
-                    <tr key={p.id} className="hover:bg-soft/40 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3 min-w-[200px]">
-                          <img
-                            src={p.image}
-                            alt={p.name}
-                            className="w-11 h-11 rounded-xl object-cover bg-soft shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <p className="font-semibold truncate">{p.name}</p>
-                            <p className="text-[11px] text-mute font-mono truncate">/{p.slug}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <span className="px-2.5 py-1 rounded-full bg-soft text-xs font-semibold">
-                          {p.category}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <Price amount={p.price} className="font-bold block" />
-                        {p.costPrice > 0 && (
-                          <span className="text-[10.5px] text-mute tabular-nums">
-                            Cost ৳{p.costPrice}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        {multiSize ? (
+          <>
+            {/* Mobile card list (zero horizontal scroll) */}
+            <ul className="md:hidden divide-y divide-line">
+              {products.map((p) => {
+                const multiSize = (p.variants?.length ?? 0) > 1;
+                return (
+                  <li key={p.id} className="p-3.5 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        className="w-14 h-14 rounded-2xl object-cover bg-soft shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold text-sm leading-snug line-clamp-2 min-w-0">
+                            {p.name}
+                          </p>
                           <button
                             type="button"
-                            onClick={() => {
-                              setEditing(p);
-                              setDrawerOpen(true);
-                            }}
+                            onClick={() =>
+                              quickPatch(
+                                p.id,
+                                { active: !p.active },
+                                p.active ? "Hidden from storefront" : "Published live"
+                              )
+                            }
                             className={cn(
-                              "h-7 px-2.5 rounded-full text-xs font-bold tabular-nums cursor-pointer",
-                              p.stock <= 5
-                                ? "bg-err/10 text-err"
-                                : "bg-soft text-ink hover:bg-brand-soft hover:text-brand-cta"
+                              "h-6 px-2.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer",
+                              p.active ? "bg-ok/10 text-ok" : "bg-soft text-mute"
                             )}
                           >
-                            {p.stock} ({p.variants.length} sizes)
+                            {p.active ? "Live" : "Draft"}
                           </button>
-                        ) : (
-                          <div className="inline-flex items-center gap-1 rounded-full bg-soft p-0.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                quickPatch(
-                                  p.id,
-                                  { stock: Math.max(0, p.stock - 1) },
-                                  `Stock updated for ${p.name}`
-                                )
-                              }
-                              aria-label="Decrease stock"
-                              className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span
-                              className={cn(
-                                "min-w-[28px] text-center text-xs font-bold tabular-nums",
-                                p.stock <= 5 ? "text-err" : "text-ink"
-                              )}
-                            >
-                              {p.stock}
+                        </div>
+                        <p className="text-[11px] text-mute font-mono truncate mt-0.5">
+                          /{p.slug}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <Price amount={p.price} className="text-sm font-bold" />
+                          {p.costPrice > 0 && (
+                            <span className="text-[11px] text-mute tabular-nums">
+                              Cost ৳{p.costPrice}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                quickPatch(
-                                  p.id,
-                                  { stock: p.stock + 1 },
-                                  `Stock updated for ${p.name}`
-                                )
-                              }
-                              aria-label="Increase stock"
-                              className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-center">
+                          )}
+                          <span className="px-2 py-0.5 rounded-full bg-soft text-[11px] font-semibold text-ink-soft">
+                            {p.category}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      {multiSize ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(p);
+                            setDrawerOpen(true);
+                          }}
+                          className={cn(
+                            "h-9 px-3 rounded-full text-xs font-bold tabular-nums cursor-pointer",
+                            p.stock <= 5
+                              ? "bg-err/10 text-err"
+                              : "bg-soft text-ink hover:bg-brand-soft hover:text-brand-cta"
+                          )}
+                        >
+                          {p.stock} left · {p.variants.length} sizes
+                        </button>
+                      ) : (
+                        <div className="inline-flex items-center gap-1 rounded-full bg-soft p-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              quickPatch(
+                                p.id,
+                                { stock: Math.max(0, p.stock - 1) },
+                                `Stock updated for ${p.name}`
+                              )
+                            }
+                            aria-label="Decrease stock"
+                            className="w-7 h-7 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span
+                            className={cn(
+                              "min-w-[30px] text-center text-xs font-bold tabular-nums",
+                              p.stock <= 5 ? "text-err" : "text-ink"
+                            )}
+                          >
+                            {p.stock}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              quickPatch(
+                                p.id,
+                                { stock: p.stock + 1 },
+                                `Stock updated for ${p.name}`
+                              )
+                            }
+                            aria-label="Increase stock"
+                            className="w-7 h-7 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="inline-flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() =>
@@ -276,60 +321,208 @@ export default function AdminProductsPage() {
                           }
                           aria-label="Toggle featured"
                           className={cn(
-                            "w-8 h-8 rounded-full inline-grid place-items-center cursor-pointer transition-colors",
+                            "w-9 h-9 rounded-full inline-grid place-items-center cursor-pointer transition-colors",
                             p.featured ? "bg-brand-soft text-brand-cta" : "bg-soft text-mute/60"
                           )}
                         >
                           <Star className={cn("w-4 h-4", p.featured && "fill-current")} />
                         </button>
-                      </td>
-                      <td className="px-3 py-3 text-center">
                         <button
                           type="button"
-                          onClick={() =>
-                            quickPatch(
-                              p.id,
-                              { active: !p.active },
-                              p.active ? "Hidden from storefront" : "Published live"
-                            )
-                          }
-                          className={cn(
-                            "h-7 px-2.5 rounded-full text-[11px] font-bold cursor-pointer",
-                            p.active ? "bg-ok/10 text-ok" : "bg-soft text-mute"
-                          )}
+                          onClick={() => {
+                            setEditing(p);
+                            setDrawerOpen(true);
+                          }}
+                          className="w-9 h-9 rounded-full bg-soft hover:bg-brand-soft hover:text-brand-cta grid place-items-center cursor-pointer"
+                          aria-label={`Edit ${p.name}`}
                         >
-                          {p.active ? "Live" : "Draft"}
+                          <Edit2 className="w-4 h-4" />
                         </button>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(p)}
+                          className="w-9 h-9 rounded-full bg-soft hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer"
+                          aria-label={`Delete ${p.name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-soft/70 text-[11px] uppercase tracking-wider text-mute border-b border-line">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-bold">Product</th>
+                    <th className="text-left px-3 py-3 font-bold">Aisle</th>
+                    <th className="text-left px-3 py-3 font-bold">Price</th>
+                    <th className="text-left px-3 py-3 font-bold">Stock</th>
+                    <th className="text-center px-3 py-3 font-bold">Featured</th>
+                    <th className="text-center px-3 py-3 font-bold">Live</th>
+                    <th className="text-right px-4 py-3 font-bold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {products.map((p) => {
+                    const multiSize = (p.variants?.length ?? 0) > 1;
+                    return (
+                      <tr key={p.id} className="hover:bg-soft/40 transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3 min-w-[200px]">
+                            <img
+                              src={p.image}
+                              alt={p.name}
+                              className="w-11 h-11 rounded-xl object-cover bg-soft shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-semibold truncate">{p.name}</p>
+                              <p className="text-[11px] text-mute font-mono truncate">/{p.slug}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span className="px-2.5 py-1 rounded-full bg-soft text-xs font-semibold">
+                            {p.category}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <Price amount={p.price} className="font-bold block" />
+                          {p.costPrice > 0 && (
+                            <span className="text-[10.5px] text-mute tabular-nums">
+                              Cost ৳{p.costPrice}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          {multiSize ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditing(p);
+                                setDrawerOpen(true);
+                              }}
+                              className={cn(
+                                "h-7 px-2.5 rounded-full text-xs font-bold tabular-nums cursor-pointer",
+                                p.stock <= 5
+                                  ? "bg-err/10 text-err"
+                                  : "bg-soft text-ink hover:bg-brand-soft hover:text-brand-cta"
+                              )}
+                            >
+                              {p.stock} ({p.variants.length} sizes)
+                            </button>
+                          ) : (
+                            <div className="inline-flex items-center gap-1 rounded-full bg-soft p-0.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  quickPatch(
+                                    p.id,
+                                    { stock: Math.max(0, p.stock - 1) },
+                                    `Stock updated for ${p.name}`
+                                  )
+                                }
+                                aria-label="Decrease stock"
+                                className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span
+                                className={cn(
+                                  "min-w-[28px] text-center text-xs font-bold tabular-nums",
+                                  p.stock <= 5 ? "text-err" : "text-ink"
+                                )}
+                              >
+                                {p.stock}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  quickPatch(
+                                    p.id,
+                                    { stock: p.stock + 1 },
+                                    `Stock updated for ${p.name}`
+                                  )
+                                }
+                                aria-label="Increase stock"
+                                className="w-6 h-6 rounded-full hover:bg-surface grid place-items-center cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-center">
                           <button
                             type="button"
-                            onClick={() => {
-                              setEditing(p);
-                              setDrawerOpen(true);
-                            }}
-                            className="w-8 h-8 rounded-full bg-soft hover:bg-brand-soft hover:text-brand-cta grid place-items-center cursor-pointer"
-                            aria-label={`Edit ${p.name}`}
+                            onClick={() =>
+                              quickPatch(
+                                p.id,
+                                { featured: !p.featured },
+                                p.featured ? "Removed from Featured" : "Added to Featured"
+                              )
+                            }
+                            aria-label="Toggle featured"
+                            className={cn(
+                              "w-8 h-8 rounded-full inline-grid place-items-center cursor-pointer transition-colors",
+                              p.featured ? "bg-brand-soft text-brand-cta" : "bg-soft text-mute/60"
+                            )}
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            <Star className={cn("w-4 h-4", p.featured && "fill-current")} />
                           </button>
+                        </td>
+                        <td className="px-3 py-3 text-center">
                           <button
                             type="button"
-                            onClick={() => handleDelete(p)}
-                            className="w-8 h-8 rounded-full bg-soft hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer"
-                            aria-label={`Delete ${p.name}`}
+                            onClick={() =>
+                              quickPatch(
+                                p.id,
+                                { active: !p.active },
+                                p.active ? "Hidden from storefront" : "Published live"
+                              )
+                            }
+                            className={cn(
+                              "h-7 px-2.5 rounded-full text-[11px] font-bold cursor-pointer",
+                              p.active ? "bg-ok/10 text-ok" : "bg-soft text-mute"
+                            )}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            {p.active ? "Live" : "Draft"}
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditing(p);
+                                setDrawerOpen(true);
+                              }}
+                              className="w-8 h-8 rounded-full bg-soft hover:bg-brand-soft hover:text-brand-cta grid place-items-center cursor-pointer"
+                              aria-label={`Edit ${p.name}`}
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(p)}
+                              className="w-8 h-8 rounded-full bg-soft hover:bg-err/10 hover:text-err grid place-items-center cursor-pointer"
+                              aria-label={`Delete ${p.name}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
