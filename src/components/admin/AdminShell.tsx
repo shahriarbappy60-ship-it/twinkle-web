@@ -36,24 +36,35 @@ export function AdminShell({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/admin/me", { cache: "no-store" })
-      .then(async (res) => {
-        if (cancelled) return;
-        if (res.status === 503) {
-          setStatus("unconfigured");
-          return;
-        }
-        if (!res.ok) {
-          router.replace("/admin/login");
-          return;
-        }
-        setStatus("ok");
-      })
-      .catch(() => {
-        if (!cancelled) router.replace("/admin/login");
-      });
+    const verifySession = () => {
+      fetch("/api/admin/me", { cache: "no-store" })
+        .then(async (res) => {
+          if (cancelled) return;
+          if (res.status === 503) {
+            setStatus("unconfigured");
+            return;
+          }
+          if (!res.ok) {
+            setStatus("checking");
+            router.replace("/admin/login");
+            return;
+          }
+          setStatus("ok");
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setStatus("checking");
+            router.replace("/admin/login");
+          }
+        });
+    };
+
+    verifySession();
+    const onPageShow = () => verifySession();
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       cancelled = true;
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [router]);
 

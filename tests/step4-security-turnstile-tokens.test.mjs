@@ -584,7 +584,7 @@ test("Change 4: Token tracking masks phone & address, sets noindex/no-referrer, 
   }
 });
 
-test("Admin session lock: middleware + /api/admin/session + client lock guard enforce strict lock and release on sign out", async () => {
+test("Admin isolation: storefront never redirects to /admin; /admin routes remain auth-protected", async () => {
   const { sqlite, d1 } = createSeededDb();
   activeEnv = {
     DB: d1,
@@ -593,169 +593,57 @@ test("Admin session lock: middleware + /api/admin/session + client lock guard en
   };
   cookieMap = new Map();
 
-  const nextServerMock = {
-    ...realEnvMocks,
-    "next/server": {
-      NextResponse: {
-        redirect(url, status = 307) {
-          return new Response(null, {
-            status,
-            headers: new Headers({ Location: String(url) }),
-          });
-        },
-        next() {
-          return new Response(null, {
-            status: 200,
-            headers: new Headers({ "x-middleware-next": "1" }),
-          });
-        },
-      },
-    },
-  };
-
-  const sessionTokenLib = loadTsModule("src/lib/session-token.ts", realEnvMocks);
-  const { GET: getSessionStatus } = loadTsModule(
-    "src/app/api/admin/session/route.ts",
-    realEnvMocks
-  );
-  const { POST: postLogout } = loadTsModule("src/app/api/admin/logout/route.ts", realEnvMocks);
-  const { middleware, shouldSkipAdminLock } = loadTsModule("src/middleware.ts", nextServerMock);
-
-  function mwReq(pathname, cookieVal, opts = {}) {
-    const reqOrigin = opts.reqOrigin ?? "http://127.0.0.1:8787";
-    const u = new URL(`${reqOrigin}${pathname}`);
-    return {
-      url: u.toString(),
-      nextUrl: u,
-      headers: new Headers(opts.headers ?? { host: "127.0.0.1:8787" }),
-      cookies: {
-        get: (name) =>
-          name === sessionTokenLib.ADMIN_COOKIE_NAME && cookieVal !== undefined
-            ? { value: cookieVal }
-            : undefined,
-      },
-    };
-  }
-
-  // 1. Valid cookie redirects every storefront route to /admin preserving request Host
-  const validToken = await sessionTokenLib.createSessionToken();
-  for (const p of [
-    "/",
-    "/shop",
-    "/care/sleep",
-    "/product/cotton-bodysuit-set",
-    "/gift-box",
-    "/checklist",
-    "/saved",
-    "/grow",
-    "/checkout",
-    "/track",
-    "/about",
-    "/order/" + "a".repeat(32),
-  ]) {
-    assert.equal(shouldSkipAdminLock(p), false, `${p} must not skip lock`);
-    const res = await middleware(mwReq(p, validToken));
-    assert.equal(res.status, 307, `${p} should redirect 307`);
-    assert.equal(res.headers.get("location"), "http://127.0.0.1:8787/admin");
-    assert.equal(res.headers.get("cache-control"), "no-store, must-revalidate");
-  }
-
-  // Preserves 127.0.0.1 Host header even when internal req.url reports localhost (Next/OpenNext loopback normalization)
-  const hostPreserveRes = await middleware(
-    mwReq("/shop", validToken, {
-      reqOrigin: "http://localhost:8787",
-      headers: { host: "127.0.0.1:8787" },
-    })
-  );
-  assert.equal(hostPreserveRes.status, 307);
-  assert.equal(hostPreserveRes.headers.get("location"), "http://127.0.0.1:8787/admin");
-
-  assert.equal(
-    readRepoFile("next.config.ts").includes("skipMiddlewareUrlNormalize: true"),
-    true
-  );
-
-  // 2. Excluded paths (/admin, /api, /_next, static files) must NOT redirect even with valid cookie
-  for (const excluded of [
-    "/admin",
-    "/admin/products",
-    "/admin/orders",
-    "/admin/login",
-    "/api/products",
-    "/api/admin/session",
-    "/_next/static/chunks/main.js",
-    "/brand/twinkle-mark.png",
-    "/payments/bkash.svg",
-    "/products/p1.jpg",
-    "/favicon.ico",
-    "/icon.png",
-    "/robots.txt",
-    "/sitemap.xml",
-  ]) {
-    assert.equal(shouldSkipAdminLock(excluded), true, `${excluded} should skip lock`);
-    const res = await middleware(mwReq(excluded, validToken));
-    assert.equal(res.status, 200, `${excluded} must pass through`);
-    assert.equal(res.headers.get("x-middleware-next"), "1");
-  }
-
-  // 3. Invalid, tampered, missing, or expired cookies MUST NOT redirect
-  const tamperedToken = validToken.slice(0, -4) + "zzzz";
-  const expiredToken = await sessionTokenLib.createSessionToken(
-    Math.floor(Date.now() / 1000) - sessionTokenLib.SESSION_TTL_SECONDS - 60
-  );
-  for (const bad of [undefined, "", "not.a.token", tamperedToken, expiredToken]) {
-    const res = await middleware(mwReq("/", bad));
-    assert.equal(res.status, 200, "Invalid or expired cookie must not redirect");
-    assert.equal(res.headers.get("x-middleware-next"), "1");
-    cookieMap = bad ? new Map([[sessionTokenLib.ADMIN_COOKIE_NAME, bad]]) : new Map();
-    const sessBody = await (await getSessionStatus()).json();
-    assert.equal(sessBody.locked, false);
-  }
-
-  // 4. Valid cookie reports locked:true; Sign out clears cookie & releases lock
-  cookieMap = new Map([[sessionTokenLib.ADMIN_COOKIE_NAME, validToken]]);
-  assert.equal((await (await getSessionStatus()).json()).locked, true);
-
-  const logoutRes = await postLogout();
-  const clearCookie = logoutRes.headers.get("set-cookie") ?? "";
-  assert.equal(clearCookie.includes("twinkle_admin_session="), true);
-  assert.equal(clearCookie.includes("Max-Age=0"), true);
-  cookieMap = new Map();
-  assert.equal((await (await getSessionStatus()).json()).locked, false);
-  const afterLogoutHome = await middleware(mwReq("/", undefined));
-  assert.equal(afterLogoutHome.status, 200);
-
-  // 5. Client navigation / Back lock guard enforces /admin redirect when /api/admin/session is locked
-  const origWindow = globalThis.window;
-  const origFetch = globalThis.fetch;
-  let replacedTo = null;
-  globalThis.window = {
-    location: {
-      replace: (target) => {
-        replacedTo = target;
-      },
-    },
-  };
   try {
-    const lockGuardMod = loadTsModule("src/components/layout/AdminSessionLockGuard.tsx", {
-      "next/navigation": { usePathname: () => "/shop" },
-    });
-    globalThis.fetch = async () =>
-      new Response(JSON.stringify({ locked: true }), { status: 200 });
-    assert.equal(await lockGuardMod.checkAndEnforceAdminLock("/shop"), true);
-    assert.equal(replacedTo, "/admin");
+    const sessionTokenLib = loadTsModule("src/lib/session-token.ts", realEnvMocks);
+    const { GET: getSessionStatus } = loadTsModule(
+      "src/app/api/admin/session/route.ts",
+      realEnvMocks
+    );
+    const { POST: postLogout } = loadTsModule("src/app/api/admin/logout/route.ts", realEnvMocks);
 
-    replacedTo = null;
-    assert.equal(await lockGuardMod.checkAndEnforceAdminLock("/admin/products"), false);
-    assert.equal(replacedTo, null);
+    // 1. Global storefront-to-admin redirect middleware and client guard are removed
+    assert.equal(fs.existsSync(path.join(ROOT, "src/middleware.ts")), false);
+    assert.equal(
+      fs.existsSync(path.join(ROOT, "src/components/layout/AdminSessionLockGuard.tsx")),
+      false
+    );
+    assert.equal(
+      readRepoFile("src/components/providers.tsx").includes("AdminSessionLockGuard"),
+      false
+    );
+    assert.equal(
+      readRepoFile("next.config.ts").includes("skipMiddlewareUrlNormalize"),
+      false
+    );
 
-    globalThis.fetch = async () =>
-      new Response(JSON.stringify({ locked: false }), { status: 200 });
-    assert.equal(await lockGuardMod.checkAndEnforceAdminLock("/shop"), false);
-    assert.equal(replacedTo, null);
+    // 2. AdminShell still re-checks /api/admin/me on pageshow (Back/bfcache after sign out)
+    const adminShellSrc = readRepoFile("src/components/admin/AdminShell.tsx");
+    assert.equal(adminShellSrc.includes('"/api/admin/me"'), true);
+    assert.equal(adminShellSrc.includes('addEventListener("pageshow"'), true);
+
+    // 3. Invalid, tampered, missing, or expired cookies report unlocked
+    const validToken = await sessionTokenLib.createSessionToken();
+    const tamperedToken = validToken.slice(0, -4) + "zzzz";
+    const expiredToken = await sessionTokenLib.createSessionToken(
+      Math.floor(Date.now() / 1000) - sessionTokenLib.SESSION_TTL_SECONDS - 60
+    );
+    for (const bad of [undefined, "", "not.a.token", tamperedToken, expiredToken]) {
+      cookieMap = bad ? new Map([[sessionTokenLib.ADMIN_COOKIE_NAME, bad]]) : new Map();
+      const sessBody = await (await getSessionStatus()).json();
+      assert.equal(sessBody.locked, false);
+    }
+
+    // 4. Valid cookie reports locked:true on /api/admin/session; Sign out clears cookie
+    cookieMap = new Map([[sessionTokenLib.ADMIN_COOKIE_NAME, validToken]]);
+    assert.equal((await (await getSessionStatus()).json()).locked, true);
+
+    const logoutRes = await postLogout();
+    const clearCookie = logoutRes.headers.get("set-cookie") ?? "";
+    assert.equal(clearCookie.includes("twinkle_admin_session="), true);
+    assert.equal(clearCookie.includes("Max-Age=0"), true);
+    cookieMap = new Map();
+    assert.equal((await (await getSessionStatus()).json()).locked, false);
   } finally {
-    globalThis.window = origWindow;
-    globalThis.fetch = origFetch;
     sqlite.close();
   }
 });
