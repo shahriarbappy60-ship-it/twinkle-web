@@ -304,10 +304,24 @@ export function ShopClient() {
         <ProductGrid products={filtered} />
       ) : (
         <div className="rounded-3xl bg-surface border border-line p-12 text-center">
-          <p className="font-display font-semibold text-xl">No matches</p>
+          <p className="font-display font-semibold text-xl">
+            {cat && !q && age === ""
+              ? `${cat} coming soon`
+              : "No matches"}
+          </p>
+          <p className="text-sm text-mute mt-1.5 max-w-[42ch] mx-auto">
+            {cat === "Nutrition" && !q && age === ""
+              ? "Verified food & nutrition items will appear here once approvals and stock are ready."
+              : cat && !q && age === ""
+                ? "New essentials are being added right now."
+                : "Try adjusting your filters or search term."}
+          </p>
           <button
             type="button"
-            onClick={() => router.replace("/shop", { scroll: false })}
+            onClick={() => {
+              setSearchDraft("");
+              router.replace("/shop", { scroll: false });
+            }}
             className="mt-4 h-11 px-6 rounded-full bg-brand-cta text-brand-cta-ink text-sm font-semibold cursor-pointer"
           >
             Show all

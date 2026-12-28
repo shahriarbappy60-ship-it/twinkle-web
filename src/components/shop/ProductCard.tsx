@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Heart, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Heart, Plus, X } from "lucide-react";
 import type { CatalogProduct } from "@/lib/catalog-utils";
 import {
   getDiscountPercent,
@@ -24,7 +24,13 @@ export function ProductCard({
 }) {
   const [mounted, setMounted] = useState(false);
   const [pickingSize, setPickingSize] = useState(false);
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
+  const dragStartXRef = useRef<number | null>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
+  const didDragRef = useRef(false);
   const wish = useTwinkleStore((s) => s.wish);
   const toggleWish = useTwinkleStore((s) => s.toggleWish);
   const addToCart = useTwinkleStore((s) => s.addToCart);
@@ -55,6 +61,69 @@ export function ProductCard({
     ? catalogProducts.find((p) => p.id === product.id) ?? product
     : product;
 
+  const images = [
+    liveProduct.image,
+    ...(liveProduct.gallery ?? []).filter((img) => img && img !== liveProduct.image),
+  ];
+  const hasMultipleImages = images.length > 1;
+  const safeIdx = Math.min(slideIdx, Math.max(0, images.length - 1));
+
+  const goToSlide = (next: number) => {
+    if (!hasMultipleImages) return;
+    const len = images.length;
+    setSlideIdx(((next % len) + len) % len);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!hasMultipleImages) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    dragStartXRef.current = e.clientX;
+    dragPointerIdRef.current = e.pointerId;
+    didDragRef.current = false;
+    setDragOffset(0);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartXRef.current === null || dragPointerIdRef.current !== e.pointerId) return;
+    const dx = e.clientX - dragStartXRef.current;
+    if (!didDragRef.current && Math.abs(dx) > 8) {
+      didDragRef.current = true;
+      setIsDragging(true);
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore unsupported pointer capture
+      }
+    }
+    if (didDragRef.current) {
+      setDragOffset(dx);
+    }
+  };
+
+  const finishPointerDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartXRef.current === null || dragPointerIdRef.current !== e.pointerId) return;
+    const dx = e.clientX - dragStartXRef.current;
+    const width = e.currentTarget.clientWidth || 200;
+    const threshold = Math.max(28, width * 0.16);
+    if (didDragRef.current) {
+      if (dx <= -threshold) {
+        goToSlide(safeIdx + 1);
+      } else if (dx >= threshold) {
+        goToSlide(safeIdx - 1);
+      }
+      try {
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    dragStartXRef.current = null;
+    dragPointerIdRef.current = null;
+    setIsDragging(false);
+    setDragOffset(0);
+  };
+
   const saved = mounted && wish.includes(liveProduct.id);
   const href = `/product/${encodeURIComponent(liveProduct.slug)}`;
   const totalStock = getTotalStock(liveProduct);
@@ -77,28 +146,125 @@ export function ProductCard({
 
   return (
     <article ref={cardRef} className="group relative flex flex-col">
-      <div className="relative aspect-[4/4.2] w-full rounded-3xl overflow-hidden bg-soft border border-line transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-md)]">
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishPointerDrag}
+        onPointerCancel={finishPointerDrag}
+        className={cn(
+          "relative aspect-[4/4.2] w-full rounded-3xl overflow-hidden bg-soft border border-line transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-md)] select-none",
+          hasMultipleImages && "touch-pan-y"
+        )}
+      >
         <Link
           href={href}
+          onClick={(e) => {
+            if (didDragRef.current) {
+              e.preventDefault();
+              didDragRef.current = false;
+            }
+          }}
           className="block w-full h-full"
           aria-label={liveProduct.name}
         >
-          <img
-            src={liveProduct.image}
-            alt={liveProduct.name}
-            loading={eager ? "eager" : "lazy"}
-            onError={(e) => {
-              const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
-              if (e.currentTarget.src !== fallback) {
-                e.currentTarget.src = "/brand/twinkle-mark.png";
-              }
-            }}
-            className={cn(
-              "w-full h-full object-cover art-img transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]",
-              outOfStock && "opacity-60"
-            )}
-          />
+          {hasMultipleImages ? (
+            <div
+              className={cn(
+                "flex w-full h-full",
+                !isDragging && "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              )}
+              style={{
+                transform: `translate3d(calc(${-safeIdx * 100}% + ${dragOffset}px), 0, 0)`,
+              }}
+            >
+              {images.map((src, idx) => (
+                <img
+                  key={`${src}-${idx}`}
+                  src={src}
+                  alt={idx === 0 ? liveProduct.name : `${liveProduct.name} — view ${idx + 1}`}
+                  loading={eager && idx === 0 ? "eager" : "lazy"}
+                  draggable={false}
+                  onDragStart={(e) => e.preventDefault()}
+                  onError={(e) => {
+                    const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                    if (e.currentTarget.src !== fallback) {
+                      e.currentTarget.src = "/brand/twinkle-mark.png";
+                    }
+                  }}
+                  className={cn(
+                    "w-full h-full shrink-0 object-cover art-img transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]",
+                    outOfStock && "opacity-60"
+                  )}
+                />
+              ))}
+            </div>
+          ) : (
+            <img
+              src={liveProduct.image}
+              alt={liveProduct.name}
+              loading={eager ? "eager" : "lazy"}
+              onError={(e) => {
+                const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                if (e.currentTarget.src !== fallback) {
+                  e.currentTarget.src = "/brand/twinkle-mark.png";
+                }
+              }}
+              className={cn(
+                "w-full h-full object-cover art-img transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]",
+                outOfStock && "opacity-60"
+              )}
+            />
+          )}
         </Link>
+
+        {hasMultipleImages && !pickingSize && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                goToSlide(safeIdx - 1);
+              }}
+              aria-label={`Previous image of ${liveProduct.name}`}
+              className="hidden sm:grid place-items-center absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-surface/88 dark:bg-[#0e1220]/75 border border-line text-ink shadow-[var(--shadow-xs)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-surface transition-all cursor-pointer z-10"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                goToSlide(safeIdx + 1);
+              }}
+              aria-label={`Next image of ${liveProduct.name}`}
+              className="hidden sm:grid place-items-center absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-surface/88 dark:bg-[#0e1220]/75 border border-line text-ink shadow-[var(--shadow-xs)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-surface transition-all cursor-pointer z-10"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-full bg-[#0e1220]/45 backdrop-blur-sm z-10">
+              {images.map((src, idx) => (
+                <button
+                  key={`card-dot-${src}-${idx}`}
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    goToSlide(idx);
+                  }}
+                  aria-label={`Image ${idx + 1} of ${images.length}`}
+                  aria-pressed={safeIdx === idx}
+                  className={cn(
+                    "h-1.5 rounded-full transition-all cursor-pointer",
+                    safeIdx === idx ? "w-3.5 bg-white" : "w-1.5 bg-white/55 hover:bg-white/85"
+                  )}
+                />
+              ))}
+            </div>
+          </>
+        )}
 
         {outOfStock ? (
           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#0e1220]/85 text-white text-[10.5px] font-bold uppercase tracking-wide">

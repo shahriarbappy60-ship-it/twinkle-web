@@ -1,8 +1,8 @@
 export const HOSPITAL_GROUPS = [
-  { label: "Clothing", ids: [1, 2, 26] },
-  { label: "Diapering", ids: [5, 17, 18] },
-  { label: "Bath & Nursery", ids: [12, 7, 19, 8] },
-  { label: "Heading Home", ids: [15] },
+  { label: "Diapering", ids: [101, 103] },
+  { label: "Clothing", ids: [210, 213, 214] },
+  { label: "Care & Bath", ids: [201, 202, 203, 204] },
+  { label: "Heading Home", ids: [221, 222] },
 ] as const;
 
 export const STAGE_NOTES = [
@@ -34,7 +34,7 @@ export function getFaqItems(
     ["Is checkout live?", "Yes. We currently accept Cash on Delivery (COD) across Bangladesh. Every order receives a unique reference (TW-XXXXXX) and sequential invoice number (TW-INV-XXXXXX)."],
     ["When is delivery free?", `Automatically free across Bangladesh from ৳${freeMin}. Below that, ৳${fees.delivery_fee_in} inside Dhaka and ৳${fees.delivery_fee_out} outside.`],
     ["Do I need an account?", "No. Quick guest checkout is built in."],
-    ["What is the return policy?", "7-day returns on unused clothing, toys, nursery textiles, and travel gear with original tags. Opened hygiene, baby food, milk/formula, feeding, and personal-care items are excluded unless damaged, expired, defective, or incorrectly delivered."],
+    ["What is the return policy?", "7-day returns on unused clothing, toys, accessories, and nursery textiles with original tags. Opened hygiene, baby food, milk/formula, feeding, and personal-care items are excluded unless damaged, expired, defective, or incorrectly delivered."],
     ["Where is my data kept?", "Your bag, saved items, checklist, and Grow With Me date stay privately inside your browser. Placed orders are stored securely on our server for delivery, with masked tracking and invoice links."],
   ];
 }

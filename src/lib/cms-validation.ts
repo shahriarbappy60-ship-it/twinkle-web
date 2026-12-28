@@ -2,12 +2,12 @@ import { z } from "zod";
 import { normalizeBDPhone } from "./format";
 
 export const CATEGORY_VALUES = [
-  "Clothing",
   "Care",
-  "Nutrition",
-  "Nursery",
+  "Feeding",
+  "Clothing",
   "Toys",
-  "Travel",
+  "Accessories",
+  "Nutrition",
 ] as const;
 
 function isValidIsoDate(val: string): boolean {

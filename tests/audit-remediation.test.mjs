@@ -161,37 +161,65 @@ async function signInMockAdmin() {
   return token;
 }
 
-test("Migration 0009 seeds 33 aligned products, Nutrition BMS metadata, indexes, and removes dead product helpers", () => {
+test("Migration 0009 and 0013 keep catalog alignment, BMS metadata, indexes, and remove dead product helpers", () => {
   const { sqlite } = createFullDb();
   try {
-    const rows = sqlite
+    const rows0009 = sqlite
       .prepare(
         "SELECT id, slug, price, min_age, max_age, is_bms, featured FROM products ORDER BY id ASC"
       )
       .all();
-    assert.equal(rows.length, 33);
-    assert.equal(productsData.PRODUCTS.length, 33);
+    assert.equal(rows0009.length, 33);
     assert.equal("getProductById" in productsData, false);
     assert.equal("getProductBySlug" in productsData, false);
 
-    for (const row of rows) {
+    const formula = rows0009.find((r) => r.id === 31);
+    const bottle = rows0009.find((r) => r.id === 32);
+    const cereal = rows0009.find((r) => r.id === 29);
+    assert.equal(formula.is_bms, 1);
+    assert.equal(formula.featured, 0);
+    assert.equal(bottle.is_bms, 1);
+    assert.equal(bottle.featured, 0);
+    assert.equal(cereal.min_age, 2);
+
+    for (const m of [
+      "0010_nutrition_puree_fallback.sql",
+      "0011_studio_photo_urls.sql",
+      "0012_nursery_toys_photos.sql",
+      "0013_real_catalog_reset.sql",
+    ]) {
+      sqlite.exec(readMigration(m));
+    }
+
+    const activeRows = sqlite
+      .prepare(
+        "SELECT id, slug, category, price, min_age, max_age, is_bms, featured FROM products WHERE active = 1 ORDER BY id ASC"
+      )
+      .all();
+    const draftRows = sqlite
+      .prepare("SELECT id, slug, is_bms, featured, price, stock FROM products WHERE active = 0 ORDER BY id ASC")
+      .all();
+    assert.equal(activeRows.length, 23);
+    assert.equal(productsData.PRODUCTS.length, 23);
+    assert.equal(draftRows.length, 23);
+
+    for (const row of activeRows) {
       const staticMatch = productsData.PRODUCTS.find((p) => p.id === row.id);
       assert.ok(staticMatch, `Missing static product #${row.id}`);
       assert.equal(staticMatch.slug, row.slug);
+      assert.equal(staticMatch.category, row.category);
       assert.equal(staticMatch.price, row.price);
       assert.equal(staticMatch.minAge, row.min_age);
       assert.equal(staticMatch.maxAge, row.max_age);
       assert.equal(Boolean(staticMatch.isBms), Boolean(row.is_bms));
     }
 
-    const formula = rows.find((r) => r.id === 31);
-    const bottle = rows.find((r) => r.id === 32);
-    const cereal = rows.find((r) => r.id === 29);
-    assert.equal(formula.is_bms, 1);
-    assert.equal(formula.featured, 0);
-    assert.equal(bottle.is_bms, 1);
-    assert.equal(bottle.featured, 0);
-    assert.equal(cereal.min_age, 2);
+    const feedingBottleDraft = draftRows.find((r) => r.slug === "feeding-bottles");
+    assert.ok(feedingBottleDraft, "Missing feeding-bottles draft");
+    assert.equal(feedingBottleDraft.is_bms, 1);
+    assert.equal(feedingBottleDraft.featured, 0);
+    assert.equal(feedingBottleDraft.price, 0);
+    assert.equal(feedingBottleDraft.stock, 0);
 
     const indexes = sqlite
       .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
@@ -199,6 +227,8 @@ test("Migration 0009 seeds 33 aligned products, Nutrition BMS metadata, indexes,
       .map((r) => r.name);
     assert.ok(indexes.includes("idx_orders_created"));
     assert.ok(indexes.includes("idx_products_active_sort"));
+    assert.ok(indexes.includes("idx_products_active_cat"));
+    assert.ok(indexes.includes("idx_products_featured"));
   } finally {
     sqlite.close();
   }

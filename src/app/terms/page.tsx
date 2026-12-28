@@ -65,7 +65,7 @@ function buildTermsSections(settings: {
     id: "returns",
     title: "6. Returns, Exchanges & Refunds",
     body: [
-      "Unused clothing, toys, nursery textiles, and travel gear with original tags and packaging intact may be returned or exchanged within 7 calendar days of delivery.",
+      "Unused clothing, toys, accessories, and nursery textiles with original tags and packaging intact may be returned or exchanged within 7 calendar days of delivery.",
       "For hygiene and baby safety reasons, opened or unsealed diaper packs, wipes, bath washes, shampoos, baby food, milk/formula items, and personal-care products cannot be returned unless damaged, expired, defective, or incorrectly delivered.",
       "Approved refunds for eligible returns are issued via bKash, Nagad, or bank transfer within 5–7 business days after inspection. Customers may cover return courier charges for change-of-mind returns; Twinkle covers charges for wrong or defective items.",
     ],

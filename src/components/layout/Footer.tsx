@@ -35,12 +35,12 @@ export function Footer() {
             <h2 className="font-display font-semibold text-sm mb-3">Shop</h2>
             <ul className="space-y-2 text-sm text-mute">
               <li><Link href="/shop" className="hover:text-ink transition-colors">All products</Link></li>
-              <li><Link href="/shop?c=Clothing" className="hover:text-ink transition-colors">Clothing</Link></li>
               <li><Link href="/shop?c=Care" className="hover:text-ink transition-colors">Care</Link></li>
-              <li><Link href="/shop?c=Nutrition" className="hover:text-ink transition-colors">Nutrition</Link></li>
-              <li><Link href="/shop?c=Nursery" className="hover:text-ink transition-colors">Nursery</Link></li>
+              <li><Link href="/shop?c=Feeding" className="hover:text-ink transition-colors">Feeding</Link></li>
+              <li><Link href="/shop?c=Clothing" className="hover:text-ink transition-colors">Clothing</Link></li>
               <li><Link href="/shop?c=Toys" className="hover:text-ink transition-colors">Toys</Link></li>
-              <li><Link href="/shop?c=Travel" className="hover:text-ink transition-colors">Travel</Link></li>
+              <li><Link href="/shop?c=Accessories" className="hover:text-ink transition-colors">Accessories</Link></li>
+              <li><Link href="/shop?c=Nutrition" className="hover:text-ink transition-colors">Nutrition</Link></li>
             </ul>
           </div>
 
