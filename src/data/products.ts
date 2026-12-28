@@ -1,10 +1,10 @@
 export type CategoryName =
-  | "Clothing"
   | "Care"
-  | "Nutrition"
-  | "Nursery"
+  | "Feeding"
+  | "Clothing"
   | "Toys"
-  | "Travel";
+  | "Accessories"
+  | "Nutrition";
 
 export interface Product {
   id: number;
@@ -30,12 +30,12 @@ export interface CategoryInfo {
 }
 
 export const CATEGORIES: CategoryInfo[] = [
+  { name: "Care", cover: "/products/huggies-wonder-pants.jpg" },
+  { name: "Feeding", cover: "/products/p33.svg" },
   { name: "Clothing", cover: "/products/p1.jpg" },
-  { name: "Care", cover: "/products/p7.jpg" },
-  { name: "Nutrition", cover: "/products/p29.svg" },
-  { name: "Nursery", cover: "/products/p12.jpg" },
   { name: "Toys", cover: "/products/p9.jpg" },
-  { name: "Travel", cover: "/products/p15.svg" },
+  { name: "Accessories", cover: "/products/p12.jpg" },
+  { name: "Nutrition", cover: "/products/p29.svg" },
 ];
 
 export const RIBBONS = [
@@ -47,49 +47,43 @@ export const RIBBONS = [
 
 export type RibbonId = (typeof RIBBONS)[number]["id"];
 
+/**
+ * Fallback static product definitions aligned with migration 0013 (Huggies real SKUs, Price Min).
+ * Live storefront always loads active products from Cloudflare D1.
+ */
 export const PRODUCTS: Product[] = [
-  // Clothing (8)
-  { id: 1, slug: "cotton-bodysuit-set", name: "Cotton bodysuit set", category: "Clothing", price: 890, minAge: 0, maxAge: 2, material: "100% combed cotton", sizes: ["0–3 m", "3–6 m", "6–12 m"], description: "Three soft everyday bodysuits with gentle snap buttons and flat seams.", image: "/products/p1.jpg", featured: true },
-  { id: 2, slug: "knitted-baby-cap", name: "Knitted baby cap", category: "Clothing", price: 320, minAge: 0, maxAge: 1, material: "Soft cotton knit", sizes: ["0–3 m", "3–6 m"], description: "Lightweight ribbed knit cap for cool mornings and AC rooms. Remove indoors during sleep.", image: "/products/p2.jpg", featured: true },
-  { id: 3, slug: "soft-sole-booties", name: "Soft-sole booties", category: "Clothing", price: 450, minAge: 0, maxAge: 2, material: "Cotton & suede sole", sizes: ["0–3 m", "3–6 m", "6–12 m"], description: "Stay-on booties with gentle elastic that hugs without leaving marks.", image: "/products/p3.jpg", featured: true },
-  { id: 4, slug: "toddler-cotton-tee", name: "Toddler cotton tee", category: "Clothing", price: 520, minAge: 3, maxAge: 5, material: "Cotton jersey", sizes: ["1–2 y", "2–3 y", "3–5 y"], description: "Breathable everyday tee cut for easy play and warm afternoons.", image: "/products/p4.jpg" },
-  { id: 16, slug: "summer-romper", name: "Summer romper", category: "Clothing", price: 640, minAge: 0, maxAge: 3, material: "Organic cotton", sizes: ["0–3 m", "3–6 m", "6–12 m", "1–2 y"], description: "Sleeveless cotton romper with smooth wooden shoulder buttons.", image: "/products/p16.svg" },
-  { id: 24, slug: "cotton-pyjama-set", name: "Cotton pyjama set", category: "Clothing", price: 780, minAge: 3, maxAge: 5, material: "Brushed cotton", sizes: ["1–2 y", "2–3 y", "3–5 y"], description: "Two-piece sleep set with a soft covered waistband for quiet nights.", image: "/products/p24.svg" },
-  { id: 25, slug: "ribbed-cotton-cardigan", name: "Ribbed cardigan", category: "Clothing", price: 980, minAge: 0, maxAge: 4, material: "Knit organic cotton", sizes: ["0–3 m", "3–6 m", "6–12 m", "1–2 y", "2–3 y"], description: "Layer-friendly knit cardigan with smooth round buttons.", image: "/products/p25.svg" },
-  { id: 26, slug: "muslin-bib-set", name: "Muslin bib set, 3 pcs", category: "Clothing", price: 420, minAge: 0, maxAge: 3, material: "4-layer cotton muslin", sizes: [], description: "Soft crinkled bandana bibs with adjustable nickel-free snaps.", image: "/products/p26.svg" },
+  // Huggies — NB (Up to 5 kg)
+  { id: 101, slug: "huggies-dry-tape-nb-20", name: "Huggies Dry Tape NB (20 pcs)", category: "Care", price: 580, minAge: 0, maxAge: 0, material: "Breathable soft core · Tape diaper", sizes: ["NB (Up to 5 kg)"], description: "Huggies Dry Tape newborn diapers for babies up to 5 kg. Pack of 20 pcs.", image: "/products/huggies-dry-tape.jpg", netWeight: "20 pcs" },
+  { id: 102, slug: "huggies-dry-tape-nb-36", name: "Huggies Dry Tape NB (36 pcs)", category: "Care", price: 990, minAge: 0, maxAge: 0, material: "Xtra Dry Layer · Tape diaper", sizes: ["NB (Up to 5 kg)"], description: "Huggies Dry Tape newborn diapers (Up to 5 kg, 36 pcs) with Xtra Dry Layer for up to 2x faster absorption, dry protection, and a soft, gentle feel.", image: "/products/huggies-dry-tape-nb-36.jpg", netWeight: "36 pcs", featured: true },
+  { id: 103, slug: "huggies-natural-soft-pre-tape-nb-32", name: "Huggies Natural Soft Pre Tape NB (32 pcs)", category: "Care", price: 990, minAge: 0, maxAge: 0, material: "Cloud Soft Bed · Navel cut tape", sizes: ["NB (Up to 5 kg)"], description: "Huggies Natural Soft Premium Tape newborn diapers (0–5 kg, 32 pcs) with Cloud Soft Bed, navel cut design for newborns, and runny poo absorption.", image: "/products/huggies-natural-soft-nb-32.jpg", netWeight: "32 pcs", featured: true },
 
-  // Care — Diapering & Bath (8)
-  { id: 5, slug: "newborn-diapers-44", name: "Newborn diapers, 44 pcs", category: "Care", price: 780, minAge: 0, maxAge: 0, material: "Breathable soft core", sizes: ["NB (up to 5 kg)"], description: "Gentle tape diapers with a wetness indicator line.", image: "/products/p5.jpg", featured: true },
-  { id: 6, slug: "pull-up-pants-32", name: "Pull-up pants, 32 pcs", category: "Care", price: 990, minAge: 2, maxAge: 4, material: "Stretchy waistband", sizes: ["M", "L", "XL"], description: "Easy pull-on pants for wiggly crawlers and busy movers.", image: "/products/p6.jpg" },
-  { id: 17, slug: "unscented-baby-wipes", name: "Unscented wipes", category: "Care", price: 260, minAge: 0, maxAge: 5, material: "99% water, fragrance-free", sizes: [], description: "Gentle wipes with a moisture-lock flip lid.", image: "/products/p17.svg" },
-  { id: 18, slug: "folding-changing-mat", name: "Folding changing mat", category: "Care", price: 690, minAge: 0, maxAge: 3, material: "Wipe-clean cotton", sizes: [], description: "Padded mat that folds flat into any everyday bag.", image: "/products/p18.svg" },
-  { id: 7, slug: "hooded-bath-towel", name: "Hooded bath towel", category: "Care", price: 650, minAge: 0, maxAge: 4, material: "Thick cotton terry", sizes: [], description: "Plush towel with a cozy bear-ear hood for post-bath warmth.", image: "/products/p7.jpg" },
-  { id: 8, slug: "baby-wash-shampoo", name: "Baby wash & shampoo", category: "Care", price: 540, minAge: 0, maxAge: 5, material: "Mild tear-free formula", sizes: [], description: "Gentle wash for hair and body. Read the label and patch test first.", image: "/products/p8.svg" },
-  { id: 19, slug: "muslin-washcloths-4", name: "Muslin washcloths, 4 pcs", category: "Care", price: 390, minAge: 0, maxAge: 4, material: "Soft cotton muslin", sizes: [], description: "Four gentle woven squares for faces and bath time.", image: "/products/p19.svg" },
-  { id: 20, slug: "baby-bath-tub", name: "Baby bath tub", category: "Care", price: 1650, minAge: 0, maxAge: 2, material: "BPA-free matte tub", sizes: [], description: "Rounded tub with drain plug. Never leave a child alone in water.", image: "/products/p20.svg" },
+  // Huggies — S (4–8 kg)
+  { id: 104, slug: "huggies-comfy-pants-s-5", name: "Huggies Comfy Pants S (5 pcs)", category: "Care", price: 160, minAge: 0, maxAge: 1, material: "Soft stretchy waistband · Pants", sizes: ["S (4–8 kg)"], description: "Huggies Comfy Pants small trial pack for babies 4–8 kg. Pack of 5 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "5 pcs" },
+  { id: 105, slug: "huggies-natural-soft-pre-tape-s-30", name: "Huggies Natural Soft Pre Tape S (30 pcs)", category: "Care", price: 995, minAge: 0, maxAge: 1, material: "Ultra-soft gentle liner · Tape diaper", sizes: ["S (4–8 kg)"], description: "Huggies Natural Soft Pre Tape diapers for babies 4–8 kg. Pack of 30 pcs.", image: "/products/huggies-natural-soft.jpg", netWeight: "30 pcs" },
+  { id: 106, slug: "huggies-wonder-pants-s-40", name: "Huggies Wonder Pants S (40 pcs)", category: "Care", price: 1045, minAge: 0, maxAge: 1, material: "Soft bubble bed · Pull-up pants", sizes: ["S (4–8 kg)"], description: "Huggies Wonder Pants for babies 4–8 kg. Pack of 40 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "40 pcs" },
+  { id: 107, slug: "huggies-wonder-pants-s-86", name: "Huggies Wonder Pants S (86 pcs)", category: "Care", price: 2124, minAge: 0, maxAge: 1, material: "Soft bubble bed · Pull-up pants", sizes: ["S (4–8 kg)"], description: "Huggies Wonder Pants value pack for babies 4–8 kg. Pack of 86 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "86 pcs" },
 
-  // Toys (4)
-  { id: 9, slug: "plush-bunny", name: "Plush bunny", category: "Toys", price: 750, minAge: 2, maxAge: 5, material: "Soft linen plush", sizes: [], description: "Huggable heirloom bunny with baby-safe stitched eyes.", image: "/products/p9.jpg" },
-  { id: 10, slug: "stacking-rings", name: "Stacking rings", category: "Toys", price: 480, minAge: 2, maxAge: 3, material: "Natural beechwood", sizes: [], description: "Smooth matte pastel rings shaped for little grasping hands.", image: "/products/p10.jpg" },
-  { id: 11, slug: "wooden-puzzle", name: "Wooden puzzle", category: "Toys", price: 620, minAge: 3, maxAge: 5, material: "Solid painted wood", sizes: [], description: "Chunky animal blocks in calm non-toxic colors.", image: "/products/p11.jpg" },
-  { id: 21, slug: "cloth-crinkle-book", name: "Cloth crinkle book", category: "Toys", price: 420, minAge: 0, maxAge: 2, material: "Quilted cotton", sizes: [], description: "Soft fabric pages with gentle crinkle texture.", image: "/products/p21.svg" },
+  // Huggies — M (5–12 kg)
+  { id: 108, slug: "huggies-comfy-pants-m-5", name: "Huggies Comfy Pants M (5 pcs)", category: "Care", price: 175, minAge: 1, maxAge: 2, material: "Soft stretchy waistband · Pants", sizes: ["M (5–12 kg)"], description: "Huggies Comfy Pants medium trial pack for babies 5–12 kg. Pack of 5 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "5 pcs" },
+  { id: 109, slug: "huggies-comfy-pants-m-32", name: "Huggies Comfy Pants M (32 pcs)", category: "Care", price: 1220, minAge: 1, maxAge: 2, material: "Soft stretchy waistband · Pants", sizes: ["M (5–12 kg)"], description: "Huggies Comfy Pants for babies 5–12 kg. Pack of 32 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "32 pcs" },
+  { id: 110, slug: "huggies-wonder-pants-m-32", name: "Huggies Wonder Pants M (32 pcs)", category: "Care", price: 915, minAge: 1, maxAge: 2, material: "Soft bubble bed · Pull-up pants", sizes: ["M (5–12 kg)"], description: "Huggies Wonder Pants for babies 5–12 kg. Pack of 32 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "32 pcs", featured: true },
+  { id: 111, slug: "huggies-wonder-pants-m-50", name: "Huggies Wonder Pants M (50 pcs)", category: "Care", price: 1489, minAge: 1, maxAge: 2, material: "Soft bubble bed · Pull-up pants", sizes: ["M (5–12 kg)"], description: "Huggies Wonder Pants for babies 5–12 kg. Pack of 50 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "50 pcs" },
+  { id: 112, slug: "huggies-wonder-pants-m-76", name: "Huggies Wonder Pants M (76 pcs)", category: "Care", price: 2499, minAge: 1, maxAge: 2, material: "Soft bubble bed · Pull-up pants", sizes: ["M (5–12 kg)"], description: "Huggies Wonder Pants value pack for babies 5–12 kg. Pack of 76 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "76 pcs" },
 
-  // Nursery (4)
-  { id: 12, slug: "muslin-swaddle-2", name: "Muslin swaddle, 2 pcs", category: "Nursery", price: 850, minAge: 0, maxAge: 1, material: "Organic muslin", sizes: [], description: "Airy breathable wraps for swaddling or stroller shade.", image: "/products/p12.jpg" },
-  { id: 13, slug: "soft-night-light", name: "Soft night light", category: "Nursery", price: 1150, minAge: 0, maxAge: 5, material: "Soft BPA-free silicone", sizes: [], description: "Cordless warm dim light for calm night feeds.", image: "/products/p13.jpg" },
-  { id: 22, slug: "fitted-crib-sheet", name: "Fitted crib sheet", category: "Nursery", price: 720, minAge: 0, maxAge: 3, material: "Combed cotton", sizes: [], description: "Elasticated cotton sheet. Always check mattress fit.", image: "/products/p22.svg" },
-  { id: 27, slug: "knit-cot-blanket", name: "Knit cot blanket", category: "Nursery", price: 1290, minAge: 0, maxAge: 4, material: "Waffle cotton knit", sizes: [], description: "Soft heirloom blanket for supervised naps and walks.", image: "/products/p27.svg" },
+  // Huggies — L (9–14 kg)
+  { id: 113, slug: "huggies-natural-soft-pre-tape-l-22", name: "Huggies Natural Soft Pre Tape L (22 pcs)", category: "Care", price: 850, minAge: 2, maxAge: 3, material: "Ultra-soft gentle liner · Tape diaper", sizes: ["L (9–14 kg)"], description: "Huggies Natural Soft Pre Tape diapers for babies 9–14 kg. Pack of 22 pcs.", image: "/products/huggies-natural-soft.jpg", netWeight: "22 pcs" },
+  { id: 114, slug: "huggies-wonder-comfy-pants-l-24", name: "Huggies Wonder / Comfy Pants L (24 pcs)", category: "Care", price: 1000, minAge: 2, maxAge: 3, material: "Soft stretchy waistband · Pants", sizes: ["L (9–14 kg)"], description: "Huggies Wonder / Comfy Pants for babies 9–14 kg. Pack of 24 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "24 pcs" },
+  { id: 115, slug: "huggies-wonder-pants-l-30", name: "Huggies Wonder Pants L (30 pcs)", category: "Care", price: 1040, minAge: 2, maxAge: 3, material: "Soft bubble bed · Pull-up pants", sizes: ["L (9–14 kg)"], description: "Huggies Wonder Pants for babies 9–14 kg. Pack of 30 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "30 pcs" },
+  { id: 116, slug: "huggies-wonder-pants-l-42", name: "Huggies Wonder Pants L (42 pcs)", category: "Care", price: 1399, minAge: 2, maxAge: 3, material: "Soft bubble bed · Pull-up pants", sizes: ["L (9–14 kg)"], description: "Huggies Wonder Pants for babies 9–14 kg. Pack of 42 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "42 pcs", featured: true },
+  { id: 117, slug: "huggies-wonder-pants-l-64", name: "Huggies Wonder Pants L (64 pcs)", category: "Care", price: 2499, minAge: 2, maxAge: 3, material: "Soft bubble bed · Pull-up pants", sizes: ["L (9–14 kg)"], description: "Huggies Wonder Pants value pack for babies 9–14 kg. Pack of 64 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "64 pcs" },
 
-  // Travel (4)
-  { id: 14, slug: "compact-stroller", name: "Compact stroller", category: "Travel", price: 8900, minAge: 1, maxAge: 4, material: "Light aluminum & canvas", sizes: [], description: "Foldable frame with a five-point safety harness.", image: "/products/p14.svg" },
-  { id: 15, slug: "diaper-backpack", name: "Diaper backpack", category: "Travel", price: 1890, minAge: 0, maxAge: 4, material: "Water-resistant canvas", sizes: [], description: "Roomy, wipe-clean and effortlessly light.", image: "/products/p15.svg" },
-  { id: 23, slug: "cotton-sun-canopy", name: "Cotton sun canopy", category: "Travel", price: 580, minAge: 0, maxAge: 4, material: "Cotton weave", sizes: [], description: "Light shade cloth. Keep fresh air flowing.", image: "/products/p23.svg" },
-  { id: 28, slug: "soft-baby-carrier", name: "Soft baby carrier", category: "Travel", price: 2450, minAge: 0, maxAge: 3, material: "Cotton-linen", sizes: [], description: "Ergonomic soft carrier for hands-free closeness.", image: "/products/p28.svg" },
+  // Huggies — XL (12–17 kg)
+  { id: 118, slug: "huggies-wonder-comfy-pants-xl-24", name: "Huggies Wonder / Comfy Pants XL (24 pcs)", category: "Care", price: 980, minAge: 3, maxAge: 4, material: "Soft stretchy waistband · Pants", sizes: ["XL (12–17 kg)"], description: "Huggies Wonder / Comfy Pants for toddlers 12–17 kg. Pack of 24 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "24 pcs" },
+  { id: 119, slug: "huggies-wonder-comfy-pants-xl-34", name: "Huggies Wonder / Comfy Pants XL (34 pcs)", category: "Care", price: 1402, minAge: 3, maxAge: 4, material: "Soft stretchy waistband · Pants", sizes: ["XL (12–17 kg)"], description: "Huggies Wonder / Comfy Pants for toddlers 12–17 kg. Pack of 34 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "34 pcs" },
+  { id: 120, slug: "huggies-wonder-comfy-pants-xl-56", name: "Huggies Wonder / Comfy Pants XL (56 pcs)", category: "Care", price: 2145, minAge: 3, maxAge: 4, material: "Soft stretchy waistband · Pants", sizes: ["XL (12–17 kg)"], description: "Huggies Wonder / Comfy Pants value pack for toddlers 12–17 kg. Pack of 56 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "56 pcs" },
 
-  // Nutrition (5)
-  { id: 29, slug: "organic-rice-oat-cereal", name: "Organic rice & oat cereal", category: "Nutrition", price: 540, minAge: 2, maxAge: 4, material: "Whole grain rice & oat flour", sizes: [], description: "Smooth first grain cereal for babies 6 months and up alongside continued breastfeeding.", image: "/products/p29.svg", netWeight: "300 g", expiryDate: "2028-06-30", isBms: false },
-  { id: 30, slug: "apple-mango-puree-jar", name: "Apple & mango fruit puree", category: "Nutrition", price: 290, minAge: 2, maxAge: 4, material: "Steamed fruit blend, no added sugar", sizes: [], description: "Ready-to-serve fruit jar for babies 6 months and older. Check seal and expiry before serving.", image: "/products/p30.svg", netWeight: "130 g", expiryDate: "2028-04-30", isBms: false },
-  { id: 31, slug: "stage-1-infant-milk-formula", name: "Stage 1 infant milk formula", category: "Nutrition", price: 1450, minAge: 0, maxAge: 1, material: "Infant milk powder", sizes: [], description: "Stage 1 infant milk powder. Use only on pediatric advice and follow exact preparation and hygiene steps.", image: "/products/p31.svg", netWeight: "400 g", expiryDate: "2028-09-30", isBms: true },
-  { id: 32, slug: "anti-colic-feeding-bottle", name: "Anti-colic feeding bottle", category: "Nutrition", price: 680, minAge: 0, maxAge: 3, material: "BPA-free PPSU & silicone teat", sizes: [], description: "Vented wide-neck feeding bottle with slow-flow teat. Sterilize thoroughly before every feed.", image: "/products/p32.svg", netWeight: "180 ml", expiryDate: null, isBms: true },
-  { id: 33, slug: "silicone-suction-bowl-spoon", name: "Silicone suction bowl & spoon", category: "Nutrition", price: 590, minAge: 2, maxAge: 5, material: "Food-grade BPA-free silicone", sizes: [], description: "Stay-put suction bowl with a soft gum-safe spoon for independent 6m+ self-feeding.", image: "/products/p33.svg", netWeight: "1 set", expiryDate: null, isBms: false },
+  // Huggies — XXL (15–25 kg)
+  { id: 121, slug: "huggies-wonder-pants-xxl-24", name: "Huggies Wonder Pants XXL (24 pcs)", category: "Care", price: 1165, minAge: 4, maxAge: 5, material: "Soft bubble bed · Pull-up pants", sizes: ["XXL (15–25 kg)"], description: "Huggies Wonder Pants for toddlers 15–25 kg. Pack of 24 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "24 pcs" },
+  { id: 122, slug: "huggies-natural-soft-pants-xxl-18", name: "Huggies Natural Soft Premium Pants XXL (18 pcs)", category: "Care", price: 1230, minAge: 4, maxAge: 5, material: "Ultra-soft gentle liner · Pants", sizes: ["XXL (15–25 kg)"], description: "Huggies Natural Soft Premium Pants for toddlers 15–25 kg. Pack of 18 pcs.", image: "/products/huggies-natural-soft.jpg", netWeight: "18 pcs" },
+  { id: 123, slug: "huggies-dry-pants-xxl-36", name: "Huggies Dry Pants XXL (32+4 pcs)", category: "Care", price: 1740, minAge: 4, maxAge: 5, material: "Breathable dry core · Pants", sizes: ["XXL (15–25 kg)"], description: "Huggies Dry Pants bonus pack (32+4) for toddlers 15–25 kg. Pack of 36 pcs.", image: "/products/huggies-wonder-pants.jpg", netWeight: "36 pcs" },
 ];

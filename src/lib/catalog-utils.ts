@@ -36,8 +36,13 @@ export function isDiaperProduct(
 
 export const CARE_SUBFILTERS = [
   { id: "all", label: "All" },
-  { id: "diapers", label: "Diapers" },
-  { id: "bath", label: "Bath" },
+  { id: "nb", label: "NB" },
+  { id: "s", label: "S" },
+  { id: "m", label: "M" },
+  { id: "l", label: "L" },
+  { id: "xl", label: "XL" },
+  { id: "xxl", label: "XXL" },
+  { id: "bath", label: "Wipes & Skin" },
 ] as const;
 
 export const NUTRITION_SUBFILTERS = [
@@ -47,7 +52,7 @@ export const NUTRITION_SUBFILTERS = [
   { id: "gear", label: "Feeding Gear" },
 ] as const;
 
-const BATH_RE = /\b(bath|towel|wash|shampoo|soap|lotion|oil|washcloth|tub|sponge|comb|brush)\b/i;
+const BATH_RE = /\b(bath|towel|wash|shampoo|soap|lotion|oil|wipe|wipes|rash cream|cream|washcloth|tub|sponge|comb|brush)\b/i;
 const MILK_RE = /\b(milk|formula|lactogen|nan\b|s-?26|enfamil|similac|aptamil|cow'?s milk|(?:infant|baby)\s*stage\s*[1-4])\b/i;
 const FEEDING_GEAR_RE = /\b((?:bottle|nipple|teat|sippy|cup|bowl|spoon|fork|plate|bib|warmer|feeder|pacifier|pump)s?|brush(?:es)?|steriliz\w*)\b/i;
 
@@ -62,6 +67,11 @@ export function matchesCategorySubfilter(
     const diaperLike = isDiaperProduct(product) || /\b(wipe|wipes|changing mat|diaper cream|rash cream)\b/i.test(hay);
     if (subfilter === "diapers") return diaperLike;
     if (subfilter === "bath") return BATH_RE.test(hay) || !diaperLike;
+    const sizeMatch = subfilter.toLowerCase();
+    if (["nb", "s", "m", "l", "xl", "xxl"].includes(sizeMatch)) {
+      const sizeHay = `${product.sizes.join(" ")} ${product.name}`.toUpperCase();
+      return new RegExp(`\\b${sizeMatch.toUpperCase()}\\b`).test(sizeHay);
+    }
     return true;
   }
   if (category === "Nutrition") {
@@ -359,6 +369,10 @@ export function getProductCareText(category: string, material: string): string {
   switch (category) {
     case "Clothing":
       return `${prefix}Gentle wash before first use. Wash with mild detergent and dry in shade.`;
+    case "Feeding":
+      return `${prefix}Wash thoroughly with warm soapy water and rinse well after every feed. Sterilize bottles and teats before use.`;
+    case "Accessories":
+      return `${prefix}Wash fabrics before first use and wipe bags or nets gently with a damp cloth. Check airflow and seams regularly.`;
     case "Nursery":
       return `${prefix}Wash fabrics before first use and check mattress or crib fit. Keep loose bedding out of sleep space.`;
     case "Care":

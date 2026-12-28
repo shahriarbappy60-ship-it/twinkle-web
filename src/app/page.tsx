@@ -66,7 +66,7 @@ export default async function HomePage() {
   const giftStack = giftStackCandidates;
 
   const liveCategoryCovers = new Map<string, string>();
-  for (const p of liveProducts) {
+  for (const p of [...favorites, ...liveProducts]) {
     if (!liveCategoryCovers.has(p.category) && p.image) {
       liveCategoryCovers.set(p.category, p.image);
     }

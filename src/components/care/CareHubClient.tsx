@@ -2,14 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Stethoscope,
-} from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Stethoscope } from "lucide-react";
 import {
   CARE_AGE_FILTERS,
   CARE_TOPICS,
@@ -108,28 +101,26 @@ export function CareHubClient() {
   };
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 md:px-6 pt-4 sm:pt-7 pb-16">
-      {/* Calm Minimal Hero Banner */}
-      <section className="relative overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] border border-line shadow-[var(--shadow-sm)] p-5 sm:p-8 md:p-9 bg-[radial-gradient(circle_at_90%_15%,rgba(232,237,248,0.95)_0%,transparent_50%),linear-gradient(148deg,#e4eaf7_0%,#f3f6fc_55%,#ffffff_100%)] dark:bg-[radial-gradient(circle_at_88%_18%,rgba(143,164,220,0.16)_0%,transparent_48%),linear-gradient(148deg,#192340_0%,#131a30_55%,#181d33_100%)]">
-        <DaisyMark className="w-6 h-6 text-brand/45 absolute top-6 right-7 pointer-events-none hidden sm:block" />
+    <div className="max-w-[1140px] mx-auto px-4 md:px-6 pt-4 sm:pt-7 pb-16">
+      {/* Minimal Soft Hero Card */}
+      <section className="relative overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] border border-line/80 shadow-[var(--shadow-xs)] px-5 py-5 sm:px-8 sm:py-7 bg-[radial-gradient(circle_at_90%_15%,rgba(232,237,248,0.85)_0%,transparent_52%),linear-gradient(148deg,#e7ecf8_0%,#f4f6fc_55%,#ffffff_100%)] dark:bg-[radial-gradient(circle_at_88%_18%,rgba(143,164,220,0.14)_0%,transparent_48%),linear-gradient(148deg,#192340_0%,#131a30_55%,#181d33_100%)]">
+        <div className="max-w-[540px]">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-brand-cta">
+            <DaisyMark className="w-3.5 h-3.5" />
+            Twinkle Care
+          </p>
 
-        <div className="relative z-10 max-w-[560px]">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 dark:bg-white/10 border border-line text-[11px] font-bold uppercase tracking-[0.08em] text-brand-cta">
-            <BookOpen className="w-3.5 h-3.5" />
-            Parent Guides &middot; Step by Step
-          </div>
-
-          <h1 className="mt-3 font-display font-semibold text-[1.75rem] sm:text-[2.35rem] md:text-[2.65rem] leading-[1.08] tracking-[-0.02em] text-ink">
+          <h1 className="mt-1.5 font-display font-semibold text-[1.75rem] sm:text-[2.3rem] leading-[1.08] tracking-[-0.02em] text-ink">
             Baby Care Guides
           </h1>
-          <p className="mt-1.5 sm:mt-2 text-sm sm:text-[15.5px] text-ink-soft leading-relaxed">
-            Calm everyday routines for newborn to five years—paired with only what helps.
+          <p className="mt-1.5 text-[13.5px] sm:text-[15px] text-ink-soft/90 leading-relaxed">
+            Calm everyday routines for newborn to five years.
           </p>
         </div>
 
-        {/* Age Filter Strip inside Hero */}
-        <div className="relative z-10 mt-4 sm:mt-5 pt-3.5 sm:pt-4 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar edge-fade -mx-1 px-1">
+        {/* Clean Translucent Age Pills */}
+        <div className="mt-4 sm:mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar edge-fade -mx-1 px-1">
             {CARE_AGE_FILTERS.map((f) => {
               const active = age === f.id;
               return (
@@ -142,10 +133,10 @@ export function CareHubClient() {
                   }}
                   aria-pressed={active}
                   className={cn(
-                    "h-8 sm:h-9 px-3 sm:px-3.5 rounded-full text-xs sm:text-[13px] font-semibold shrink-0 border transition-colors cursor-pointer whitespace-nowrap",
+                    "h-8 sm:h-9 px-3 sm:px-3.5 rounded-full text-xs sm:text-[13px] font-semibold shrink-0 transition-all cursor-pointer whitespace-nowrap",
                     active
-                      ? "bg-brand-cta text-brand-cta-ink border-transparent shadow-[var(--shadow-xs)]"
-                      : "bg-surface/85 border-line text-ink-soft hover:border-line-strong hover:bg-surface"
+                      ? "bg-brand-cta text-brand-cta-ink shadow-[var(--shadow-xs)]"
+                      : "bg-white/75 dark:bg-white/8 text-ink-soft hover:bg-surface"
                   )}
                 >
                   {f.label}
@@ -166,7 +157,7 @@ export function CareHubClient() {
         </div>
       </section>
 
-      {/* Featured Spotlight Guide (Eliminates orphan 7th card on desktop!) */}
+      {/* Quiet Featured Guide Card */}
       {(() => {
         const href =
           age === "all"
@@ -186,75 +177,65 @@ export function CareHubClient() {
         return (
           <Link
             href={href}
-            className="group mt-5 sm:mt-6 block rounded-2xl sm:rounded-3xl bg-surface border border-line hover:border-brand-cta/50 p-4 sm:p-6 md:p-7 shadow-[var(--shadow-xs)] hover:shadow-[var(--shadow-md)] transition-all"
+            className="group mt-4 sm:mt-5 block rounded-2xl sm:rounded-3xl bg-surface border border-line hover:border-brand-cta/45 p-4 sm:p-6 shadow-[var(--shadow-xs)] hover:shadow-[var(--shadow-md)] transition-all"
           >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5">
-              <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+            <div className="flex items-center justify-between gap-3.5 sm:gap-5">
+              <div className="flex items-center sm:items-start gap-3.5 sm:gap-4 min-w-0">
                 <span
                   className={cn(
-                    "w-11 h-11 sm:w-14 sm:h-14 rounded-2xl grid place-items-center shrink-0",
+                    "w-11 h-11 sm:w-12 sm:h-12 rounded-2xl grid place-items-center shrink-0",
                     CARE_TOPIC_TINT[spotlightTopic.slug]
                   )}
                 >
-                  <CareIcon name={spotlightTopic.icon} className="w-5 h-5 sm:w-7 sm:h-7" />
+                  <CareIcon name={spotlightTopic.icon} className="w-5 h-5 sm:w-6 sm:h-6" />
                 </span>
 
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="px-2.5 py-0.5 rounded-full bg-brand-soft text-brand-cta text-[10.5px] font-bold uppercase tracking-wider">
-                      {age === "all" ? "Start here" : `Best for ${activeLabel}`}
+                  <div className="flex flex-wrap items-center gap-2 mb-0.5 sm:mb-1">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-brand-cta">
+                      {age === "all" ? "Start here" : `For ${activeLabel}`}
                     </span>
-                    <span className="text-[11.5px] font-semibold text-mute">
-                      {spotlightTopic.steps.length} steps &middot; {spotlightTopic.readTime}
+                    <span className="text-[11px] text-mute">
+                      &middot; {spotlightTopic.steps.length} steps &middot; {spotlightTopic.readTime}
                     </span>
                     {prog && (
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold",
+                          "px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums",
                           prog.complete ? "bg-ok/12 text-ok" : "bg-soft text-ink-soft"
                         )}
                       >
-                        {prog.complete && <CheckCircle2 className="w-3 h-3" />}
                         {prog.complete ? "Done" : `${prog.done}/${prog.total}`}
                       </span>
                     )}
                   </div>
 
-                  <h2 className="font-display font-semibold text-[18px] sm:text-2xl text-ink group-hover:text-brand-cta transition-colors">
+                  <h2 className="font-display font-semibold text-[17px] sm:text-[1.35rem] text-ink group-hover:text-brand-cta transition-colors leading-snug">
                     {spotlightTopic.title}
                   </h2>
-                  <p className="mt-0.5 sm:mt-1 text-[13px] sm:text-sm text-mute leading-snug sm:leading-relaxed max-w-[60ch] line-clamp-2">
+                  <p className="mt-0.5 text-[12.5px] sm:text-sm text-mute leading-snug sm:leading-relaxed max-w-[58ch] line-clamp-1 sm:line-clamp-2">
                     {ageSnippet || spotlightTopic.subtitle}
                   </p>
-
-                  <div className="hidden sm:flex mt-3 flex-wrap gap-1.5">
-                    {spotlightTopic.quickFacts.map((fact) => (
-                      <span
-                        key={fact}
-                        className="px-2.5 py-1 rounded-full bg-soft text-[11px] font-semibold text-ink-soft"
-                      >
-                        {fact}
-                      </span>
-                    ))}
-                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between md:flex-col md:items-end gap-2 pt-3 md:pt-0 border-t md:border-t-0 border-line shrink-0">
-                <span className="h-9 sm:h-10 px-4 sm:px-5 rounded-full bg-brand-cta text-brand-cta-ink text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 group-hover:bg-brand-cta-hover transition-colors whitespace-nowrap">
-                  Read guide
-                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-0.5 transition-transform" />
-                </span>
+              {/* Mobile clean chevron / Desktop quiet link */}
+              <ChevronRight className="sm:hidden w-4 h-4 text-mute shrink-0 group-hover:text-brand-cta transition-colors" />
+              <div className="hidden sm:flex items-center gap-3 shrink-0">
                 {prodCount !== null && (
-                  <span className="text-[11.5px] font-medium text-mute">
-                    {prodCount} matched {prodCount === 1 ? "item" : "items"}
+                  <span className="text-xs text-mute whitespace-nowrap">
+                    {prodCount} {prodCount === 1 ? "item" : "items"}
                   </span>
                 )}
+                <span className="h-9 px-4 rounded-full bg-brand-soft text-brand-cta group-hover:bg-brand-cta group-hover:text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap">
+                  Read guide
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </span>
               </div>
             </div>
 
             {prog && (
-              <div className="mt-3.5 sm:mt-4 h-1.5 rounded-full bg-soft overflow-hidden">
+              <div className="mt-3.5 h-1 rounded-full bg-soft overflow-hidden">
                 <div
                   className={cn(
                     "h-full rounded-full transition-all",
@@ -268,8 +249,8 @@ export function CareHubClient() {
         );
       })()}
 
-      {/* Balanced 6-Topic Grid (3x2 Desktop, 2x3 Tablet, Compact Cards Mobile) */}
-      <div className="mt-3.5 sm:mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 md:gap-5">
+      {/* Clean 6-Topic Card Grid */}
+      <div className="mt-3 sm:mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
         {gridTopics.map((topic) => {
           const href = age === "all" ? `/care/${topic.slug}` : `/care/${topic.slug}?a=${age}`;
           const prodCount = loaded
@@ -288,33 +269,33 @@ export function CareHubClient() {
               <div className="flex items-center justify-between shrink-0 sm:mb-4">
                 <span
                   className={cn(
-                    "w-11 h-11 rounded-2xl grid place-items-center shrink-0",
+                    "w-10 h-10 sm:w-11 sm:h-11 rounded-2xl grid place-items-center shrink-0",
                     CARE_TOPIC_TINT[topic.slug]
                   )}
                 >
-                  <CareIcon name={topic.icon} className="w-5 h-5" />
+                  <CareIcon name={topic.icon} className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                 </span>
                 <div className="hidden sm:flex items-center gap-1.5">
                   {prog && (
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold",
+                        "px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums",
                         prog.complete ? "bg-ok/12 text-ok" : "bg-brand-soft text-brand-cta"
                       )}
                     >
                       {prog.complete ? "Done" : `${prog.done}/${prog.total}`}
                     </span>
                   )}
-                  <span className="text-[11.5px] font-semibold text-mute">
-                    {topic.steps.length} steps &middot; {topic.readTime}
+                  <span className="text-[11.5px] text-mute">
+                    {topic.readTime}
                   </span>
                 </div>
               </div>
 
-              {/* Content */}
+              {/* Copy */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <h2 className="font-display font-semibold text-[16px] sm:text-xl text-ink group-hover:text-brand-cta transition-colors truncate">
+                  <h2 className="font-display font-semibold text-[15.5px] sm:text-[1.18rem] text-ink group-hover:text-brand-cta transition-colors truncate">
                     {topic.title}
                   </h2>
                   {prog && (
@@ -328,15 +309,12 @@ export function CareHubClient() {
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 sm:mt-1.5 text-[12.5px] sm:text-sm text-mute leading-snug sm:leading-relaxed line-clamp-1 sm:line-clamp-2">
+                <p className="mt-0.5 sm:mt-1 text-[12.5px] sm:text-sm text-mute leading-snug sm:leading-relaxed line-clamp-1 sm:line-clamp-2">
                   {ageSnippet || topic.subtitle}
-                </p>
-                <p className="sm:hidden mt-1 text-[11px] font-semibold text-mute/90">
-                  {topic.steps.length} steps &middot; {topic.readTime}
                 </p>
               </div>
 
-              {/* Mobile Chevron */}
+              {/* Mobile Trailing Chevron */}
               <ChevronRight className="sm:hidden w-4 h-4 text-mute shrink-0 group-hover:text-brand-cta transition-colors" />
 
               {/* Desktop Footer */}
@@ -353,7 +331,7 @@ export function CareHubClient() {
                   </div>
                 )}
                 <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
-                  <span>{prodCount !== null ? `${prodCount} essentials` : "Open guide"}</span>
+                  <span>{prodCount !== null ? `${prodCount} essentials` : `${topic.steps.length} steps`}</span>
                   <ArrowRight className="w-4 h-4 text-mute group-hover:text-brand-cta group-hover:translate-x-1 transition-all" />
                 </div>
               </div>
@@ -362,11 +340,13 @@ export function CareHubClient() {
         })}
       </div>
 
-      {/* Compact Quick Safety Checks (collapsed by default) */}
-      <section className="mt-8 sm:mt-12 rounded-3xl bg-surface border border-line overflow-hidden shadow-[var(--shadow-xs)]">
-        <div className="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-2">
-          <h2 className="font-display font-semibold text-base">Quick safety checks</h2>
-          <span className="px-2.5 py-0.5 rounded-full bg-soft text-[10.5px] font-bold uppercase tracking-wider text-mute">
+      {/* Quick Safety Checks (collapsed by default) */}
+      <section className="mt-7 sm:mt-10 rounded-2xl sm:rounded-3xl bg-surface border border-line overflow-hidden shadow-[var(--shadow-xs)]">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-line flex items-center justify-between gap-2">
+          <h2 className="font-display font-semibold text-[15px] sm:text-base">
+            Quick safety checks
+          </h2>
+          <span className="text-[10.5px] font-bold uppercase tracking-wider text-mute">
             AAP &middot; WHO
           </span>
         </div>
@@ -379,11 +359,11 @@ export function CareHubClient() {
                   type="button"
                   onClick={() => setOpenCheck(isOpen ? null : item.label)}
                   aria-expanded={isOpen}
-                  className="w-full px-5 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-4 text-left hover:bg-soft/60 transition-colors cursor-pointer"
+                  className="w-full px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 text-left hover:bg-soft/50 transition-colors cursor-pointer"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink">{item.label}</p>
-                    <p className="text-xs text-mute mt-0.5">{item.summary}</p>
+                    <p className="text-xs text-mute mt-0.5 truncate">{item.summary}</p>
                   </div>
                   <ChevronDown
                     className={cn(
@@ -393,7 +373,7 @@ export function CareHubClient() {
                   />
                 </button>
                 {isOpen && (
-                  <p className="px-5 sm:px-6 pb-4 text-sm text-ink-soft leading-relaxed max-w-[66ch]">
+                  <p className="px-4 sm:px-6 pb-4 text-sm text-ink-soft leading-relaxed max-w-[66ch]">
                     {item.detail}
                   </p>
                 )}
@@ -403,15 +383,15 @@ export function CareHubClient() {
         </div>
       </section>
 
-      {/* Tool Shortcuts */}
-      <div className="mt-6 md:mt-8 grid sm:grid-cols-2 gap-3.5 sm:gap-4">
+      {/* Quiet Tool Shortcuts */}
+      <div className="mt-5 sm:mt-7 grid sm:grid-cols-2 gap-2.5 sm:gap-4">
         <Link
           href="/grow"
-          className="group rounded-2xl bg-brand-soft/80 border border-line p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-brand-cta/40 transition-colors"
+          className="group rounded-2xl bg-brand-soft/65 border border-line p-3.5 sm:p-5 flex items-center justify-between gap-3.5 hover:border-brand-cta/40 transition-colors"
         >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0 shadow-[var(--shadow-xs)]">
-              <FootprintMark className="w-5 h-5" />
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0">
+              <FootprintMark className="w-4 h-4 sm:w-5 sm:h-5" />
             </span>
             <div className="min-w-0">
               <p className="font-semibold text-sm truncate">Grow With Me</p>
@@ -423,11 +403,11 @@ export function CareHubClient() {
 
         <Link
           href="/checklist"
-          className="group rounded-2xl bg-brand-soft/80 border border-line p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-brand-cta/40 transition-colors"
+          className="group rounded-2xl bg-brand-soft/65 border border-line p-3.5 sm:p-5 flex items-center justify-between gap-3.5 hover:border-brand-cta/40 transition-colors"
         >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0 shadow-[var(--shadow-xs)]">
-              <DaisyMark className="w-5 h-5" />
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-surface text-brand-cta grid place-items-center shrink-0">
+              <DaisyMark className="w-4 h-4 sm:w-5 sm:h-5" />
             </span>
             <div className="min-w-0">
               <p className="font-semibold text-sm truncate">Hospital Checklist</p>
@@ -439,7 +419,7 @@ export function CareHubClient() {
       </div>
 
       {/* Calm medical disclaimer */}
-      <p className="mt-7 text-xs text-mute flex items-start sm:items-center gap-2 max-w-[68ch] leading-relaxed">
+      <p className="mt-6 text-xs text-mute flex items-start sm:items-center gap-2 max-w-[66ch] leading-relaxed">
         <Stethoscope className="w-4 h-4 shrink-0 text-brand-cta mt-0.5 sm:mt-0" />
         <span>
           General care guidance informed by AAP and WHO recommendations—not medical advice. Always consult your pediatrician when unsure.

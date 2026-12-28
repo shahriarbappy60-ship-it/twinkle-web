@@ -207,8 +207,14 @@ export const CARE_TOPICS: CareTopic[] = [
       "Ever leaving baby unattended on a raised changing surface",
     ],
     callDoctor: "See a doctor if diaper rash spreads, blisters, bleeds, causes fever, or does not improve after 3 days.",
-    productIds: [5, 6, 17, 18],
-    starterIds: [17, 18],
+    productIds: [101, 103, 110, 116],
+    productSlugs: [
+      "huggies-dry-tape-nb-20",
+      "huggies-natural-soft-pre-tape-nb-32",
+      "huggies-wonder-pants-m-32",
+      "huggies-wonder-pants-l-42",
+    ],
+    starterIds: [101, 110],
   },
   {
     slug: "dressing",

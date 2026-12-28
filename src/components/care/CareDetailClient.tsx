@@ -191,20 +191,7 @@ export function CareDetailClient({
   };
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 md:px-6 pt-5 pb-16">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="text-xs text-mute mb-3.5 flex items-center gap-1.5">
-        <Link href="/" className="hover:text-ink">
-          Home
-        </Link>
-        <span>/</span>
-        <Link href="/care" className="hover:text-ink">
-          Care Guides
-        </Link>
-        <span>/</span>
-        <span className="text-ink font-semibold truncate">{topic.title}</span>
-      </nav>
-
+    <div className="max-w-[1160px] mx-auto px-4 md:px-6 pt-4 sm:pt-6 pb-16">
       {/* 1-Tap Horizontal Topic Switcher */}
       <div
         role="navigation"

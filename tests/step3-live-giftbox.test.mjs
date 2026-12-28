@@ -541,7 +541,7 @@ test("Change 5 & Live D1 helpers: New D1 products load live and DB failures neve
     jsonReq("http://localhost/api/admin/products", "POST", {
       name: "Live D1 Sleep Sack",
       slug: "live-d1-sleep-sack",
-      category: "Nursery",
+      category: "Toys",
       price: 1350,
       costPrice: 700,
       stock: 6,

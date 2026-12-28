@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Heart } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Heart } from "lucide-react";
 import type { CatalogProduct } from "@/lib/catalog-utils";
 import {
   getProductCareText,
@@ -38,7 +38,12 @@ export function ProductDetailClient({
   const [size, setSize] = useState<string>(() =>
     liveProduct.sizes.length === 1 ? liveProduct.sizes[0] : ""
   );
-  const [activeImage, setActiveImage] = useState(liveProduct.image);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const sliderRef = useRef<HTMLDivElement>(null);
+  const dragStartXRef = useRef<number | null>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
   const [openAcc, setOpenAcc] = useState<"details" | "delivery" | null>("details");
 
   const wish = useTwinkleStore((s) => s.wish);
@@ -49,8 +54,10 @@ export function ProductDetailClient({
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    setActiveImage(liveProduct.image);
-  }, [liveProduct.image]);
+    setActiveIndex(0);
+    setDragOffset(0);
+    setIsDragging(false);
+  }, [liveProduct.id, liveProduct.image]);
 
   useEffect(() => {
     if (liveProduct.sizes.length === 0) {
@@ -96,46 +103,189 @@ export function ProductDetailClient({
     liveProduct.image,
     ...(liveProduct.gallery ?? []).filter((img) => img && img !== liveProduct.image),
   ];
+  const hasMultipleImages = images.length > 1;
+  const safeIndex = Math.min(activeIndex, Math.max(0, images.length - 1));
+
+  const goToSlide = (next: number) => {
+    if (!hasMultipleImages) return;
+    const len = images.length;
+    setActiveIndex(((next % len) + len) % len);
+  };
+
+  const handleSliderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!hasMultipleImages) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    dragStartXRef.current = e.clientX;
+    dragPointerIdRef.current = e.pointerId;
+    setDragOffset(0);
+  };
+
+  const handleSliderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartXRef.current === null || dragPointerIdRef.current !== e.pointerId) return;
+    const dx = e.clientX - dragStartXRef.current;
+    if (!isDragging && Math.abs(dx) > 6) {
+      setIsDragging(true);
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore unsupported pointer capture
+      }
+    }
+    if (Math.abs(dx) > 6) {
+      setDragOffset(dx);
+    }
+  };
+
+  const finishSliderDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartXRef.current === null || dragPointerIdRef.current !== e.pointerId) return;
+    const dx = e.clientX - dragStartXRef.current;
+    const width = sliderRef.current?.clientWidth || 320;
+    const threshold = Math.max(36, width * 0.14);
+    if (dx <= -threshold) {
+      goToSlide(safeIndex + 1);
+    } else if (dx >= threshold) {
+      goToSlide(safeIndex - 1);
+    }
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // ignore
+    }
+    dragStartXRef.current = null;
+    dragPointerIdRef.current = null;
+    setIsDragging(false);
+    setDragOffset(0);
+  };
+
+  const handleSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!hasMultipleImages) return;
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      goToSlide(safeIndex + 1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      goToSlide(safeIndex - 1);
+    }
+  };
 
   return (
     <>
       <div className="grid md:grid-cols-[1.08fr_0.92fr] gap-8 lg:gap-14 items-start">
         <div className="space-y-3">
-          <div className="aspect-square rounded-[2rem] overflow-hidden bg-soft border border-line shadow-[var(--shadow-xs)] relative">
-            <img
-              src={activeImage}
-              alt={liveProduct.name}
-              onError={(e) => {
-                const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
-                if (e.currentTarget.src !== fallback) {
-                  e.currentTarget.src = "/brand/twinkle-mark.png";
-                }
+          <div
+            ref={sliderRef}
+            tabIndex={hasMultipleImages ? 0 : undefined}
+            role={hasMultipleImages ? "region" : undefined}
+            aria-roledescription={hasMultipleImages ? "carousel" : undefined}
+            aria-label={hasMultipleImages ? `${liveProduct.name} photos` : undefined}
+            onKeyDown={handleSliderKeyDown}
+            onPointerDown={handleSliderPointerDown}
+            onPointerMove={handleSliderPointerMove}
+            onPointerUp={finishSliderDrag}
+            onPointerCancel={finishSliderDrag}
+            className={cn(
+              "aspect-square rounded-[2rem] overflow-hidden bg-soft border border-line shadow-[var(--shadow-xs)] relative select-none touch-pan-y focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-cta/50",
+              hasMultipleImages && (isDragging ? "cursor-grabbing" : "cursor-grab")
+            )}
+          >
+            <div
+              className={cn(
+                "flex w-full h-full",
+                !isDragging && "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              )}
+              style={{
+                transform: `translate3d(calc(${-safeIndex * 100}% + ${dragOffset}px), 0, 0)`,
               }}
-              className={cn("w-full h-full object-cover art-img", totalStock <= 0 && "opacity-70")}
-            />
+            >
+              {images.map((src, idx) => (
+                <img
+                  key={`${src}-${idx}`}
+                  src={src}
+                  alt={idx === 0 ? liveProduct.name : `${liveProduct.name} — view ${idx + 1}`}
+                  draggable={false}
+                  onDragStart={(e) => e.preventDefault()}
+                  onError={(e) => {
+                    const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                    if (e.currentTarget.src !== fallback) {
+                      e.currentTarget.src = "/brand/twinkle-mark.png";
+                    }
+                  }}
+                  className={cn(
+                    "w-full h-full shrink-0 object-cover art-img",
+                    totalStock <= 0 && "opacity-70"
+                  )}
+                />
+              ))}
+            </div>
+
             {totalStock <= 0 && (
-              <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-[#0e1220]/85 text-white text-xs font-bold uppercase tracking-wide">
+              <span className="absolute top-4 left-4 px-3 py-1.5 rounded-full bg-[#0e1220]/85 text-white text-xs font-bold uppercase tracking-wide pointer-events-none">
                 Sold out
               </span>
             )}
+
+            {hasMultipleImages && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => goToSlide(safeIndex - 1)}
+                  aria-label="Previous image"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-surface/88 dark:bg-[#0e1220]/75 backdrop-blur-md border border-line text-ink grid place-items-center shadow-[var(--shadow-sm)] hover:bg-surface active:scale-95 transition-all cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToSlide(safeIndex + 1)}
+                  aria-label="Next image"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-surface/88 dark:bg-[#0e1220]/75 backdrop-blur-md border border-line text-ink grid place-items-center shadow-[var(--shadow-sm)] hover:bg-surface active:scale-95 transition-all cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+
+                <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#0e1220]/45 backdrop-blur-sm">
+                  {images.map((src, idx) => (
+                    <button
+                      key={`dot-${src}-${idx}`}
+                      type="button"
+                      onClick={() => goToSlide(idx)}
+                      aria-label={`Show image ${idx + 1} of ${images.length}`}
+                      aria-pressed={safeIndex === idx}
+                      className={cn(
+                        "h-1.5 rounded-full transition-all cursor-pointer",
+                        safeIndex === idx ? "w-5 bg-white" : "w-1.5 bg-white/55 hover:bg-white/85"
+                      )}
+                    />
+                  ))}
+                </div>
+
+                <span className="absolute bottom-3.5 right-3.5 px-2.5 py-1 rounded-full bg-[#0e1220]/60 backdrop-blur-sm text-white text-[11px] font-semibold tabular-nums pointer-events-none">
+                  {safeIndex + 1} / {images.length}
+                </span>
+              </>
+            )}
           </div>
-          {images.length > 1 && (
+          {hasMultipleImages && (
             <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
               {images.map((src, idx) => (
                 <button
                   key={src}
                   type="button"
-                  onClick={() => setActiveImage(src)}
+                  onClick={() => goToSlide(idx)}
                   aria-label={`View image ${idx + 1} of ${images.length}`}
-                  aria-pressed={activeImage === src}
+                  aria-pressed={safeIndex === idx}
                   className={cn(
-                    "w-16 h-16 rounded-2xl overflow-hidden bg-soft border shrink-0 cursor-pointer",
-                    activeImage === src ? "border-brand-cta ring-2 ring-brand-cta/30" : "border-line"
+                    "w-16 h-16 rounded-2xl overflow-hidden bg-soft border shrink-0 cursor-pointer transition-all",
+                    safeIndex === idx
+                      ? "border-brand-cta ring-2 ring-brand-cta/30"
+                      : "border-line opacity-80 hover:opacity-100"
                   )}
                 >
                   <img
                     src={src}
                     alt=""
+                    draggable={false}
                     onError={(e) => {
                       const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
                       if (e.currentTarget.src !== fallback) {
