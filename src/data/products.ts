@@ -30,7 +30,7 @@ export interface CategoryInfo {
 }
 
 export const CATEGORIES: CategoryInfo[] = [
-  { name: "Care", cover: "/products/huggies-wonder-pants.jpg" },
+  { name: "Care", cover: "/products/p5.jpg" },
   { name: "Feeding", cover: "/products/p33.svg" },
   { name: "Clothing", cover: "/products/p1.jpg" },
   { name: "Toys", cover: "/products/p9.jpg" },

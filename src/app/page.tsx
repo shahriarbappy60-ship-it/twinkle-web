@@ -65,13 +65,6 @@ export default async function HomePage() {
   }
   const giftStack = giftStackCandidates;
 
-  const liveCategoryCovers = new Map<string, string>();
-  for (const p of [...favorites, ...liveProducts]) {
-    if (!liveCategoryCovers.has(p.category) && p.image) {
-      liveCategoryCovers.set(p.category, p.image);
-    }
-  }
-
   return (
     <div className="max-w-[1200px] mx-auto px-4 md:px-6 pb-8">
       {catalog.ok && <CatalogSeeder products={liveProducts} settings={settings} />}
@@ -261,7 +254,7 @@ export default async function HomePage() {
             >
               <div className="aspect-[4/4.3] rounded-[999px_999px_18px_18px] overflow-hidden bg-soft border border-line transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-sm)]">
                 <img
-                  src={liveCategoryCovers.get(cat.name) ?? cat.cover}
+                  src={cat.cover}
                   alt={cat.name}
                   loading="lazy"
                   className="w-full h-full object-cover art-img transition-transform duration-500 group-hover:scale-105"
