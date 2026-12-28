@@ -243,8 +243,43 @@ export function ProductDetailClient({
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
-
-                <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#0e1220]/45 backdrop-blur-sm">
+              </>
+            )}
+          </div>
+          {hasMultipleImages && (
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                {images.map((src, idx) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => goToSlide(idx)}
+                    aria-label={`View image ${idx + 1} of ${images.length}`}
+                    aria-pressed={safeIndex === idx}
+                    className={cn(
+                      "w-16 h-16 rounded-2xl overflow-hidden bg-soft border shrink-0 cursor-pointer transition-all",
+                      safeIndex === idx
+                        ? "border-brand-cta ring-2 ring-brand-cta/30"
+                        : "border-line opacity-80 hover:opacity-100"
+                    )}
+                  >
+                    <img
+                      src={src}
+                      alt=""
+                      draggable={false}
+                      onError={(e) => {
+                        const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
+                        if (e.currentTarget.src !== fallback) {
+                          e.currentTarget.src = "/brand/twinkle-mark.png";
+                        }
+                      }}
+                      className="w-full h-full object-cover art-img"
+                    />
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex items-center gap-1.5">
                   {images.map((src, idx) => (
                     <button
                       key={`dot-${src}-${idx}`}
@@ -254,48 +289,17 @@ export function ProductDetailClient({
                       aria-pressed={safeIndex === idx}
                       className={cn(
                         "h-1.5 rounded-full transition-all cursor-pointer",
-                        safeIndex === idx ? "w-5 bg-white" : "w-1.5 bg-white/55 hover:bg-white/85"
+                        safeIndex === idx
+                          ? "w-5 bg-brand-cta"
+                          : "w-1.5 bg-line hover:bg-mute"
                       )}
                     />
                   ))}
                 </div>
-
-                <span className="absolute bottom-3.5 right-3.5 px-2.5 py-1 rounded-full bg-[#0e1220]/60 backdrop-blur-sm text-white text-[11px] font-semibold tabular-nums pointer-events-none">
+                <span className="px-2.5 py-1 rounded-full bg-soft border border-line text-mute text-[11px] font-semibold tabular-nums">
                   {safeIndex + 1} / {images.length}
                 </span>
-              </>
-            )}
-          </div>
-          {hasMultipleImages && (
-            <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
-              {images.map((src, idx) => (
-                <button
-                  key={src}
-                  type="button"
-                  onClick={() => goToSlide(idx)}
-                  aria-label={`View image ${idx + 1} of ${images.length}`}
-                  aria-pressed={safeIndex === idx}
-                  className={cn(
-                    "w-16 h-16 rounded-2xl overflow-hidden bg-soft border shrink-0 cursor-pointer transition-all",
-                    safeIndex === idx
-                      ? "border-brand-cta ring-2 ring-brand-cta/30"
-                      : "border-line opacity-80 hover:opacity-100"
-                  )}
-                >
-                  <img
-                    src={src}
-                    alt=""
-                    draggable={false}
-                    onError={(e) => {
-                      const fallback = `${window.location.origin}/brand/twinkle-mark.png`;
-                      if (e.currentTarget.src !== fallback) {
-                        e.currentTarget.src = "/brand/twinkle-mark.png";
-                      }
-                    }}
-                    className="w-full h-full object-cover art-img"
-                  />
-                </button>
-              ))}
+              </div>
             </div>
           )}
         </div>

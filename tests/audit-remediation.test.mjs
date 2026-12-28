@@ -187,9 +187,28 @@ test("Migration 0009 and 0013 keep catalog alignment, BMS metadata, indexes, and
       "0011_studio_photo_urls.sql",
       "0012_nursery_toys_photos.sql",
       "0013_real_catalog_reset.sql",
+      "0014_remove_legacy_dummy_products.sql",
+      "0015_s40_and_wipes_catalog.sql",
+      "0016_prioritize_real_photo_products.sql",
+      "0017_fresh_happy_nappy_wipes.sql",
+      "0018_savlon_twinkle_wipes.sql",
+      "0019_fresh_happy_nappy_jar.sql",
+      "0020_supermom_wipes_jar.sql",
     ]) {
       sqlite.exec(readMigration(m));
     }
+
+    const feedingBottleDraft = sqlite
+      .prepare("SELECT slug, is_bms, featured, price, stock FROM products WHERE slug = 'feeding-bottles'")
+      .get();
+    assert.ok(feedingBottleDraft, "Missing feeding-bottles draft");
+    assert.equal(feedingBottleDraft.is_bms, 1);
+    assert.equal(feedingBottleDraft.featured, 0);
+    assert.equal(feedingBottleDraft.price, 0);
+    assert.equal(feedingBottleDraft.stock, 0);
+
+    // Apply final cleanup migration (0021) keeping only the 9 complete real-photo products
+    sqlite.exec(readMigration("0021_keep_only_9_real_products.sql"));
 
     const activeRows = sqlite
       .prepare(
@@ -199,9 +218,9 @@ test("Migration 0009 and 0013 keep catalog alignment, BMS metadata, indexes, and
     const draftRows = sqlite
       .prepare("SELECT id, slug, is_bms, featured, price, stock FROM products WHERE active = 0 ORDER BY id ASC")
       .all();
-    assert.equal(activeRows.length, 23);
-    assert.equal(productsData.PRODUCTS.length, 23);
-    assert.equal(draftRows.length, 23);
+    assert.equal(activeRows.length, 9);
+    assert.equal(productsData.PRODUCTS.length, 9);
+    assert.equal(draftRows.length, 0);
 
     for (const row of activeRows) {
       const staticMatch = productsData.PRODUCTS.find((p) => p.id === row.id);
@@ -213,13 +232,6 @@ test("Migration 0009 and 0013 keep catalog alignment, BMS metadata, indexes, and
       assert.equal(staticMatch.maxAge, row.max_age);
       assert.equal(Boolean(staticMatch.isBms), Boolean(row.is_bms));
     }
-
-    const feedingBottleDraft = draftRows.find((r) => r.slug === "feeding-bottles");
-    assert.ok(feedingBottleDraft, "Missing feeding-bottles draft");
-    assert.equal(feedingBottleDraft.is_bms, 1);
-    assert.equal(feedingBottleDraft.featured, 0);
-    assert.equal(feedingBottleDraft.price, 0);
-    assert.equal(feedingBottleDraft.stock, 0);
 
     const indexes = sqlite
       .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
