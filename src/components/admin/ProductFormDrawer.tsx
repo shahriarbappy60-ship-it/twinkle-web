@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Link2, Loader2, Plus, Trash2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Plus,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { CategoryName } from "@/data/products";
 import { isExpired, isExpirySoon } from "@/lib/catalog-utils";
 import { CATEGORY_VALUES, slugifyProduct } from "@/lib/cms-validation";
@@ -68,6 +78,7 @@ async function compressImage(file: File): Promise<File> {
   }
 }
 
+const MAX_PRODUCT_IMAGES = 9; // 1 main + up to 8 gallery images
 const BMS_KEYWORD_RE = /\b(formula|infant milk|lactogen|nan\b|s-?26|enfamil|similac|aptamil|feeding bottle|nipple|teat|pacifier)\b/i;
 
 export function ProductFormDrawer({
@@ -103,7 +114,8 @@ export function ProductFormDrawer({
   const [expiryDate, setExpiryDate] = useState("");
   const [isBms, setIsBms] = useState(false);
   const [description, setDescription] = useState("");
-  const [image, setImage] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [urlDraft, setUrlDraft] = useState("");
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
@@ -117,6 +129,7 @@ export function ProductFormDrawer({
     if (!open) return;
     setError("");
     setUploadNote("");
+    setUrlDraft("");
     setShowUrlInput(false);
     setDragging(false);
     if (product) {
@@ -143,7 +156,11 @@ export function ProductFormDrawer({
       setExpiryDate(product.expiryDate ?? "");
       setIsBms(Boolean(product.isBms));
       setDescription(product.description);
-      setImage(product.image);
+      const initialImgs = [
+        product.image,
+        ...(product.gallery ?? []).filter((g) => g && g !== product.image),
+      ].filter(Boolean);
+      setImages(Array.from(new Set(initialImgs)).slice(0, MAX_PRODUCT_IMAGES));
       setFeatured(Boolean(product.featured) && !product.isBms);
       setActive(product.active);
     } else {
@@ -163,7 +180,7 @@ export function ProductFormDrawer({
       setExpiryDate("");
       setIsBms(false);
       setDescription("");
-      setImage("");
+      setImages([]);
       setFeatured(false);
       setActive(true);
     }
@@ -218,40 +235,113 @@ export function ProductFormDrawer({
     ? variantRows.reduce((sum, v) => sum + Math.max(0, Math.floor(Number(v.stock) || 0)), 0)
     : Math.max(0, Math.floor(Number(stock) || 0));
 
-  const handleFileSelected = async (file: File | null | undefined) => {
-    if (!file) return;
+  const handleFilesSelected = async (fileList: FileList | File[] | null | undefined) => {
+    const files = fileList ? Array.from(fileList) : [];
+    if (files.length === 0) return;
     setError("");
     setUploadNote("");
-    setUploading(true);
-    try {
-      const optimized = await compressImage(file);
-      const formData = new FormData();
-      formData.append("file", optimized);
 
-      const res = await fetch("/api/admin/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        sizeBytes?: number;
-        mimeType?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.url) {
-        setError(data.error || "Could not upload image");
-        return;
+    const remaining = MAX_PRODUCT_IMAGES - images.length;
+    if (remaining <= 0) {
+      setError(`Maximum ${MAX_PRODUCT_IMAGES} photos per product.`);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    const queue = files.slice(0, remaining);
+    const truncated = files.length > remaining;
+    setUploading(true);
+
+    const addedUrls: string[] = [];
+    let totalBytes = 0;
+    const failedNames: string[] = [];
+
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        const file = queue[i];
+        setUploadNote(`Uploading ${i + 1}/${queue.length}...`);
+        try {
+          const optimized = await compressImage(file);
+          const formData = new FormData();
+          formData.append("file", optimized);
+
+          const res = await fetch("/api/admin/upload", {
+            method: "POST",
+            body: formData,
+          });
+          const data = (await res.json().catch(() => ({}))) as {
+            url?: string;
+            sizeBytes?: number;
+            error?: string;
+          };
+          if (!res.ok || !data.url) {
+            failedNames.push(file.name);
+            continue;
+          }
+          addedUrls.push(data.url);
+          totalBytes += data.sizeBytes ?? optimized.size;
+        } catch {
+          failedNames.push(file.name);
+        }
       }
-      setImage(data.url);
-      const kb = Math.max(1, Math.round((data.sizeBytes ?? optimized.size) / 1024));
-      const fmt = data.mimeType === "image/webp" ? "WebP" : "JPG";
-      setUploadNote(`Uploaded · ${kb} KB ${fmt}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not process image");
+
+      if (addedUrls.length > 0) {
+        setImages((prev) => Array.from(new Set([...prev, ...addedUrls])).slice(0, MAX_PRODUCT_IMAGES));
+        const kb = Math.max(1, Math.round(totalBytes / 1024));
+        const label = addedUrls.length === 1 ? "photo" : "photos";
+        setUploadNote(
+          `Uploaded ${addedUrls.length} ${label} · ${kb} KB${truncated ? ` (limit ${MAX_PRODUCT_IMAGES})` : ""}`
+        );
+      } else {
+        setUploadNote("");
+      }
+
+      if (failedNames.length > 0) {
+        setError(`Could not upload: ${failedNames.join(", ")}`);
+      }
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
+  };
+
+  const handleAddUrl = () => {
+    const clean = urlDraft.trim();
+    if (!clean) return;
+    if (!((clean.startsWith("/") && !clean.startsWith("//")) || clean.startsWith("https://"))) {
+      setError("Image URL must start with / or https://");
+      return;
+    }
+    if (images.length >= MAX_PRODUCT_IMAGES) {
+      setError(`Maximum ${MAX_PRODUCT_IMAGES} photos per product.`);
+      return;
+    }
+    if (images.includes(clean)) {
+      setUrlDraft("");
+      return;
+    }
+    setError("");
+    setImages((prev) => [...prev, clean]);
+    setUrlDraft("");
+  };
+
+  const moveImage = (from: number, to: number) => {
+    setImages((prev) => {
+      if (to < 0 || to >= prev.length || from === to) return prev;
+      const next = [...prev];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  };
+
+  const makeMainImage = (idx: number) => {
+    if (idx <= 0) return;
+    moveImage(idx, 0);
+  };
+
+  const removeImage = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -259,15 +349,19 @@ export function ProductFormDrawer({
     if (uploading || saving) return;
     setError("");
 
-    const cleanImg = image.trim();
-    if (!cleanImg) {
-      setError("Upload a product image or enter an image URL.");
+    const cleanedImages = images.map((u) => u.trim()).filter(Boolean);
+    if (cleanedImages.length === 0) {
+      setError("Upload at least one product image or add an image URL.");
       return;
     }
-    if (!((cleanImg.startsWith("/") && !cleanImg.startsWith("//")) || cleanImg.startsWith("https://"))) {
-      setError("Image must be a relative /path or an https:// URL.");
-      return;
+    for (const u of cleanedImages) {
+      if (!((u.startsWith("/") && !u.startsWith("//")) || u.startsWith("https://"))) {
+        setError("Every image must be a relative /path or an https:// URL.");
+        return;
+      }
     }
+    const cleanImg = cleanedImages[0];
+    const cleanGallery = cleanedImages.slice(1, MAX_PRODUCT_IMAGES);
 
     const effectiveSlug = slugifyProduct((slug || name).trim());
     if (!effectiveSlug) {
@@ -341,6 +435,7 @@ export function ProductFormDrawer({
         variants: cleanedVariants,
         description: description.trim(),
         image: cleanImg,
+        gallery: cleanGallery,
         featured: isBms ? false : featured,
         active,
       };
@@ -419,8 +514,8 @@ export function ProductFormDrawer({
             </div>
           )}
 
-          {/* Direct Image Uploader */}
-          <div className="space-y-2">
+          {/* Multi-Image Gallery Uploader */}
+          <div className="space-y-2.5">
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -430,58 +525,48 @@ export function ProductFormDrawer({
               onDrop={(e) => {
                 e.preventDefault();
                 setDragging(false);
-                void handleFileSelected(e.dataTransfer.files?.[0]);
+                void handleFilesSelected(e.dataTransfer.files);
               }}
               className={cn(
-                "flex gap-3 sm:gap-4 items-center rounded-2xl border-2 border-dashed p-3 transition-colors",
+                "rounded-2xl border-2 border-dashed p-3.5 transition-colors space-y-3",
                 dragging
                   ? "border-brand-cta bg-brand-soft/40"
                   : "border-line-strong bg-surface"
               )}
             >
-              <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-soft border border-line shrink-0 grid place-items-center">
-                {image.trim() ? (
-                  <img
-                    src={image.trim()}
-                    alt="Preview"
-                    className={cn(
-                      "w-full h-full object-cover",
-                      uploading && "opacity-40"
-                    )}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = "/brand/twinkle-mark.png";
-                    }}
-                  />
-                ) : (
-                  <ImagePlus className="w-6 h-6 text-mute/60" />
-                )}
-                {uploading && (
-                  <span className="absolute inset-0 grid place-items-center text-brand-cta">
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  </span>
-                )}
-              </div>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold uppercase tracking-wider text-mute">
+                    Product photos ({images.length}/{MAX_PRODUCT_IMAGES})
+                  </p>
+                  {uploadNote && (
+                    <p className="text-[11px] text-ok font-semibold mt-0.5 leading-tight">
+                      {uploadNote}
+                    </p>
+                  )}
+                </div>
 
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <p className="text-xs font-bold uppercase tracking-wider text-mute">
-                  Product photo
-                </p>
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
+                  multiple
                   className="hidden"
-                  onChange={(e) => void handleFileSelected(e.target.files?.[0])}
+                  onChange={(e) => void handleFilesSelected(e.target.files)}
                 />
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    disabled={uploading}
+                    disabled={uploading || images.length >= MAX_PRODUCT_IMAGES}
                     onClick={() => fileInputRef.current?.click()}
-                    className="h-9 px-3.5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-cta-hover transition-colors disabled:opacity-60 cursor-pointer"
+                    className="h-9 px-3.5 rounded-full bg-brand-cta text-brand-cta-ink text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-brand-cta-hover transition-colors disabled:opacity-50 cursor-pointer"
                   >
-                    <ImagePlus className="w-3.5 h-3.5" />
-                    {uploading ? "Uploading..." : "Choose image"}
+                    {uploading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3.5 h-3.5" />
+                    )}
+                    {uploading ? "Uploading..." : images.length > 0 ? "Add photos" : "Choose photos"}
                   </button>
                   <button
                     type="button"
@@ -492,27 +577,119 @@ export function ProductFormDrawer({
                     URL
                   </button>
                 </div>
-                {uploadNote && (
-                  <p className="text-[11px] text-ok font-semibold leading-tight">
-                    {uploadNote}
-                  </p>
-                )}
               </div>
+
+              {images.length > 0 ? (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {images.map((src, idx) => (
+                    <div
+                      key={`${src}-${idx}`}
+                      className={cn(
+                        "group relative rounded-xl overflow-hidden bg-soft border",
+                        idx === 0 ? "border-brand-cta ring-1 ring-brand-cta/30" : "border-line"
+                      )}
+                    >
+                      <div className="aspect-square relative">
+                        <img
+                          src={src}
+                          alt={idx === 0 ? "Main photo" : `Photo ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = "/brand/twinkle-mark.png";
+                          }}
+                        />
+                        {idx === 0 && (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-brand-cta text-brand-cta-ink text-[9.5px] font-bold uppercase tracking-wide">
+                            Main
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeImage(idx)}
+                          aria-label={`Remove photo ${idx + 1}`}
+                          className="absolute top-1 right-1 w-6 h-6 rounded-full bg-[#0e1220]/75 text-white grid place-items-center hover:bg-err transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-0.5 px-1 py-1 bg-surface border-t border-line">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveImage(idx, idx - 1)}
+                          aria-label={`Move photo ${idx + 1} left`}
+                          className="w-6 h-6 rounded-md hover:bg-soft grid place-items-center text-mute hover:text-ink disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        {idx > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => makeMainImage(idx)}
+                            aria-label={`Make photo ${idx + 1} main`}
+                            title="Set as main photo"
+                            className="h-6 px-1.5 rounded-md hover:bg-brand-soft text-[10px] font-bold text-brand-cta inline-flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Star className="w-2.5 h-2.5" />
+                          </button>
+                        ) : (
+                          <span className="text-[10px] font-bold text-brand-cta tabular-nums">
+                            #1
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          disabled={idx === images.length - 1}
+                          onClick={() => moveImage(idx, idx + 1)}
+                          aria-label={`Move photo ${idx + 1} right`}
+                          className="w-6 h-6 rounded-md hover:bg-soft grid place-items-center text-mute hover:text-ink disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full py-5 rounded-xl bg-soft/60 border border-line text-center flex flex-col items-center gap-1.5 hover:bg-soft transition-colors cursor-pointer"
+                >
+                  <ImagePlus className="w-6 h-6 text-mute/70" />
+                  <span className="text-xs font-semibold text-mute">
+                    Select one or multiple photos
+                  </span>
+                </button>
+              )}
             </div>
 
             {showUrlInput && (
-              <input
-                id="pf-image"
-                value={image}
-                onChange={(e) => {
-                  setImage(e.target.value);
-                  setUploadNote("");
-                }}
-                required
-                placeholder="/products/p1.jpg or https://..."
-                aria-label="Image URL or path"
-                className="w-full h-11 sm:h-10 px-3.5 rounded-xl bg-soft border border-line text-base sm:text-xs outline-none focus:border-brand-cta"
-              />
+              <div className="flex gap-2">
+                <input
+                  id="pf-image"
+                  value={urlDraft}
+                  onChange={(e) => setUrlDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddUrl();
+                    }
+                  }}
+                  placeholder="/products/photo.jpg or https://..."
+                  aria-label="Image URL or path"
+                  className="flex-1 min-w-0 h-11 sm:h-10 px-3.5 rounded-xl bg-soft border border-line text-base sm:text-xs outline-none focus:border-brand-cta"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddUrl}
+                  className="h-11 sm:h-10 px-4 rounded-xl bg-brand-cta text-brand-cta-ink text-xs font-semibold shrink-0 cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
             )}
           </div>
 
